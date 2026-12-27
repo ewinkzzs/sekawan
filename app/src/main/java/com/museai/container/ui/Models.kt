@@ -8,17 +8,12 @@ enum class AccountStatus(val label: String) {
     NEW("Baru")
 }
 
-enum class AccountFilter(val label: String) {
-    ALL("Semua"),
-    ACTIVE("Aktif"),
-    NEW("Baru")
-}
-
 enum class HomeTab(val label: String) {
     ACCOUNTS("Akun"),
-    MONITOR("Monitor"),
     GROUP_ROOM("Grup"),
-    SETTINGS("Pengaturan")
+    NETWORK("Network"),
+    MONITOR("Sesi"),
+    SETTINGS("Setelan")
 }
 
 enum class AccentPreset(
@@ -26,12 +21,12 @@ enum class AccentPreset(
     val label: String,
     val color: Color
 ) {
-    ORANGE("emerald", "Oranye", Color(0xFFEC6619)),
-    TEAL("mint", "Hijau", Color(0xFF1F9D55)),
-    CYAN("cyan", "Biru", Color(0xFF2F7CF6)),
-    LAVENDER("lavender", "Ungu", Color(0xFF7C5CFC)),
-    PINK("coral", "Rose", Color(0xFFD9538F)),
-    YELLOW("amber", "Ochre", Color(0xFFB87314));
+    ORANGE("emerald", "Oranye", Color(0xFFC2410C)),
+    TEAL("mint", "Hijau", Color(0xFF15803D)),
+    CYAN("cyan", "Biru", Color(0xFF2563EB)),
+    LAVENDER("lavender", "Ungu", Color(0xFF6D4AE6)),
+    PINK("coral", "Rose", Color(0xFFBE3A78)),
+    YELLOW("amber", "Ochre", Color(0xFF8F5600));
 
     companion object {
         fun fromId(id: String): AccentPreset =

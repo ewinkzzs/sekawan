@@ -149,10 +149,11 @@ internal class GroupRoom(
     }
 
     fun startPolling() {
-        if (!config.isConfigured) return
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
             fetchIncremental(initial = messages.isEmpty())
+            // Local rooms only change through this class, so there is nothing to poll for.
+            if (!config.isConfigured) return@launch
             while (isActive) {
                 delay(2500L)
                 fetchIncremental(initial = false)
@@ -175,7 +176,6 @@ internal class GroupRoom(
     }
 
     fun refreshNow() {
-        if (!config.isConfigured) return
         scope.launch {
             lastMessageId = 0L
             fetchIncremental(initial = true)
@@ -183,7 +183,6 @@ internal class GroupRoom(
     }
 
     private suspend fun fetchIncremental(initial: Boolean) {
-        if (!config.isConfigured) return
         if (initial) isLoadingMessages = true
         val res = spaceClient.fetchMessages(config, afterId = if (initial) 0L else lastMessageId)
         if (initial) isLoadingMessages = false
@@ -360,9 +359,6 @@ internal class GroupRoom(
         }
     }
 
-    fun agentPromptFor(member: RoomMember): String =
-        spaceClient.buildAgentInstructionPrompt(config, member)
-
     fun startReplyTo(message: SpaceMessage): RoomMember? {
         replyingTo = message
         val matched = findMemberForMessage(message)
@@ -406,7 +402,6 @@ internal class GroupRoom(
     }
 
     fun deleteMessage(message: SpaceMessage) {
-        if (!config.isConfigured) return
         if (replyingTo?.id == message.id) {
             replyingTo = null
         }
@@ -421,7 +416,7 @@ internal class GroupRoom(
     }
 
     fun resendMessageToAgents(message: SpaceMessage) {
-        if (!config.isConfigured || webBridge == null) return
+        if (webBridge == null) return
         val mentionedMembers = if (message.mentions.isNotEmpty()) {
             val lowerSet = message.mentions.map { compactMentionKey(it) }.toSet()
             members.filter {
@@ -453,7 +448,7 @@ internal class GroupRoom(
     }
 
     fun clearHistory() {
-        if (!config.isConfigured || isSending) return
+        if (isSending) return
         cancelDispatch()
         replyingTo = null
         scope.launch {
@@ -477,7 +472,6 @@ internal class GroupRoom(
     }
 
     fun send(context: Context): String? {
-        if (!config.isConfigured) return "Atur URL Cloudflare Space terlebih dahulu."
         if (isSending) return "Sedang mengirim pesan..."
 
         val rawInput = draft.trim()

@@ -40,10 +40,15 @@ class AccountRepository(context: Context) {
         }
 
         val raw = prefs.getString(KEY_ACCOUNTS, null) ?: return emptyList()
-        return runCatching {
-            val array = JSONArray(raw)
-            buildList(array.length()) {
-                for (i in 0 until array.length()) {
+        val array = runCatching { JSONArray(raw) }.getOrElse {
+            keepUnreadable(raw)
+            return emptyList()
+        }
+        var skipped = false
+        val loaded = buildList(array.length()) {
+            for (i in 0 until array.length()) {
+                // One damaged entry must not take the other accounts down with it.
+                runCatching {
                     val obj = array.getJSONObject(i)
                     val statusName = obj.optString("status", AccountStatus.NEW.name)
                     val status = AccountStatus.entries.firstOrNull { it.name == statusName }
@@ -97,9 +102,16 @@ class AccountRepository(context: Context) {
                             }
                         )
                     )
-                }
+                }.onFailure { skipped = true }
             }
-        }.getOrDefault(emptyList())
+        }
+        if (skipped) keepUnreadable(raw)
+        return loaded
+    }
+
+    /** Keeps the raw text so a later save cannot erase accounts that failed to parse. */
+    private fun keepUnreadable(raw: String) {
+        prefs.edit().putString(KEY_ACCOUNTS_UNREADABLE, raw).apply()
     }
 
     fun saveAccounts(accounts: List<MuseAccount>) {
@@ -242,10 +254,16 @@ class AccountRepository(context: Context) {
     fun saveAvatarImage(accountId: String, sourceUri: Uri): String? {
         return runCatching {
             val dir = File(appContext.filesDir, "avatars").apply { mkdirs() }
-            val input = appContext.contentResolver.openInputStream(sourceUri) ?: return null
-            val original = input.use { BitmapFactory.decodeStream(it) } ?: return null
-
             val maxSide = 256
+            val resolver = appContext.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            val options = BitmapFactory.Options().apply {
+                inSampleSize = avatarSampleSize(bounds.outWidth, bounds.outHeight, maxSide)
+            }
+            val original = resolver.openInputStream(sourceUri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                ?: return null
+
             val width = original.width
             val height = original.height
             val scale = maxSide.toFloat() / maxOf(width, height).coerceAtLeast(1)
@@ -277,8 +295,18 @@ class AccountRepository(context: Context) {
     }
 
     companion object {
+        // Name from before the rename to Sekawan; changing it would lose every saved account.
         private const val PREFS_NAME = "muse_multi_accounts"
         private const val KEY_ACCOUNTS = "accounts_json"
+        internal const val KEY_ACCOUNTS_UNREADABLE = "accounts_json_unreadable"
+
+        /** Largest power of two that still leaves the image at least [target] on its long side. */
+        internal fun avatarSampleSize(width: Int, height: Int, target: Int): Int {
+            var sample = 1
+            while (maxOf(width, height) / (sample * 2) >= target) sample *= 2
+            return sample
+        }
+
         private const val KEY_DAILY_OPENS = "daily_opens_json"
     }
 }

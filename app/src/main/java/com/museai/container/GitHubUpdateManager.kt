@@ -24,6 +24,7 @@ data class AppUpdateInfo(
     val releaseNotes: String,
     val apkUrl: String,
     val apkSizeBytes: Long,
+    val apkSha256: String,
     val releasePageUrl: String
 )
 
@@ -34,9 +35,11 @@ sealed interface UpdateCheckResult {
 }
 
 object GitHubUpdateManager {
-    private const val REPO_OWNER = "peraja"
-    private const val REPO_NAME = "muse-multi"
-    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
+    /** "owner/name" set at build time. Empty disables in-app updates. */
+    private const val REPO = BuildConfig.UPDATE_REPO
+    private const val LATEST_RELEASE_API = "https://api.github.com/repos/$REPO/releases/latest"
+
+    val isEnabled: Boolean get() = REPO.isNotEmpty()
 
     fun getInstalledVersionName(context: Context): String {
         return runCatching {
@@ -53,15 +56,18 @@ object GitHubUpdateManager {
         }.getOrDefault("1.0.0")
     }
 
-    suspend fun checkForUpdate(currentVersion: String): UpdateCheckResult = withContext(Dispatchers.IO) {
+    suspend fun checkForUpdate(
+        currentVersion: String,
+        api: String = LATEST_RELEASE_API
+    ): UpdateCheckResult = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+            val conn = (URL(api).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
                 instanceFollowRedirects = true
                 setRequestProperty("Accept", "application/vnd.github+json")
-                setRequestProperty("User-Agent", "MuseMulti-Android/$currentVersion")
+                setRequestProperty("User-Agent", "Sekawan-Android/$currentVersion")
             }
 
             try {
@@ -88,6 +94,7 @@ object GitHubUpdateManager {
                 val assets = json.optJSONArray("assets")
                 var apkUrl = ""
                 var apkSize = 0L
+                var apkSha256 = ""
                 if (assets != null) {
                     for (i in 0 until assets.length()) {
                         val item = assets.optJSONObject(i) ?: continue
@@ -95,6 +102,7 @@ object GitHubUpdateManager {
                         if (name.endsWith(".apk", ignoreCase = true)) {
                             apkUrl = item.optString("browser_download_url", "")
                             apkSize = item.optLong("size", 0L)
+                            apkSha256 = item.optString("digest", "").removePrefix("sha256:").lowercase()
                             break
                         }
                     }
@@ -104,9 +112,9 @@ object GitHubUpdateManager {
                     return@withContext UpdateCheckResult.Error("Rilis $tag belum memiliki file APK")
                 }
 
-                val title = json.optString("name", "").trim().ifEmpty { "Muse Multi $tag" }
+                val title = json.optString("name", "").trim().ifEmpty { "Sekawan $tag" }
                 val notes = json.optString("body", "").trim()
-                val htmlUrl = json.optString("html_url", "https://github.com/$REPO_OWNER/$REPO_NAME/releases/latest")
+                val htmlUrl = json.optString("html_url", "https://github.com/$REPO/releases/latest")
 
                 UpdateCheckResult.Available(
                     AppUpdateInfo(
@@ -116,6 +124,7 @@ object GitHubUpdateManager {
                         releaseNotes = notes,
                         apkUrl = apkUrl,
                         apkSizeBytes = apkSize,
+                        apkSha256 = apkSha256,
                         releasePageUrl = htmlUrl
                     )
                 )
@@ -135,7 +144,7 @@ object GitHubUpdateManager {
         runCatching {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             updatesDir.listFiles()?.forEach { it.delete() }
-            val outFile = File(updatesDir, "MuseMulti-${info.latestVersion}.apk")
+            val outFile = File(updatesDir, "Sekawan-${info.latestVersion}.apk")
 
             var currentUrl = info.apkUrl
             var redirects = 0
@@ -146,13 +155,13 @@ object GitHubUpdateManager {
                     connectTimeout = 12000
                     readTimeout = 20000
                     instanceFollowRedirects = false
-                    setRequestProperty("User-Agent", "MuseMulti-Android")
+                    setRequestProperty("User-Agent", "Sekawan-Android")
                 }
                 val code = conn.responseCode
                 if (code in 300..399 && redirects < 5) {
                     val location = conn.getHeaderField("Location")
                     conn.disconnect()
-                    if (location.isNullOrBlank()) error("Redirect unduhan tidak valid")
+                    if (location.isNullOrBlank() || !location.startsWith("https://")) error("Redirect unduhan tidak valid")
                     currentUrl = location
                     redirects++
                 } else {
@@ -168,6 +177,7 @@ object GitHubUpdateManager {
                 var downloaded = 0L
                 var lastPct = -1
 
+                val digest = java.security.MessageDigest.getInstance("SHA-256")
                 conn.inputStream.use { input ->
                     FileOutputStream(outFile).use { output ->
                         val buffer = ByteArray(16 * 1024)
@@ -175,6 +185,7 @@ object GitHubUpdateManager {
                             val read = input.read(buffer)
                             if (read == -1) break
                             output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
                             downloaded += read
                             if (totalBytes > 0L) {
                                 val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
@@ -185,6 +196,11 @@ object GitHubUpdateManager {
                             }
                         }
                     }
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (info.apkSha256.isNotEmpty() && actual != info.apkSha256) {
+                    outFile.delete()
+                    error("File unduhan rusak atau berubah, pemasangan dibatalkan")
                 }
                 withContext(Dispatchers.Main) { onProgress(100) }
                 outFile
@@ -198,7 +214,7 @@ object GitHubUpdateManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(
                 context,
-                "Aktifkan 'Izinkan dari sumber ini' untuk Muse Multi, lalu tekan Pasang lagi.",
+                "Aktifkan 'Izinkan dari sumber ini' untuk Sekawan, lalu tekan Pasang lagi.",
                 Toast.LENGTH_LONG
             ).show()
             val settingsIntent = Intent(

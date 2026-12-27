@@ -1,9 +1,7 @@
 package com.museai.container
 
-import android.Manifest
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -17,6 +15,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -24,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -32,11 +30,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
-import com.museai.container.ui.AccountFilter
+import com.museai.container.ui.AccountEditorContent
+import com.museai.container.ui.AccountSort
 import com.museai.container.ui.AccountStatus
-import com.museai.container.ui.AccountSwitcherScreen
-import com.museai.container.ui.AddAccountSheet
-import com.museai.container.ui.CardSoundEffects
+import com.museai.container.ui.AccentPreset
+import com.museai.container.ui.HomeActions
+import com.museai.container.ui.HomeScreen
+import com.museai.container.ui.HomeState
+import com.museai.container.ui.LinkAccountContent
+import com.museai.container.ui.MuseSheet
+import com.museai.container.ui.NotificationState
+import com.museai.container.ui.ThemeMode
+import com.museai.container.ui.UpdateUiState
 import com.museai.container.ui.DailyActivityPoint
 import com.museai.container.ui.GroupRoomPage
 import com.museai.container.ui.HomeTab
@@ -46,12 +51,13 @@ import com.museai.container.ui.MuseUsageQuota
 import com.museai.container.ui.MuseVaultTheme
 import com.museai.container.ui.WebViewWorkspaceScreen
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     private lateinit var accountRepository: AccountRepository
     private lateinit var telemetryCollector: TelemetryCollector
     private lateinit var backgroundWebViewHost: FrameLayout
@@ -60,6 +66,16 @@ class MainActivity : ComponentActivity() {
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAvatarAccountId: String? = null
+    private lateinit var seenReplies: SeenReplies
+    private val pendingReplies = mutableMapOf<String, Job>()
+    private var isOnScreen = false
+    private var startUrl: Pair<String, String>? = null
+    private var incomingLink by mutableStateOf<String?>(null)
+    private var notificationState by mutableStateOf(NotificationState())
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { refreshNotificationState() }
 
     private val avatarPickerLauncher = registerForActivityResult(
         ActivityResultContracts.GetContent()
@@ -80,10 +96,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private val notificationPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { _ -> }
-
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -98,7 +110,9 @@ class MainActivity : ComponentActivity() {
 
     private var accounts by mutableStateOf<List<MuseAccount>>(emptyList())
     private var selectedHomeTab by mutableStateOf(HomeTab.ACCOUNTS)
-    private var selectedFilter by mutableStateOf(AccountFilter.ALL)
+    private var accountSort by mutableStateOf(AccountSort.QUOTA)
+    private var themeMode by mutableStateOf(ThemeMode.SYSTEM)
+    private var failedLoadIds by mutableStateOf<Set<String>>(emptySet())
     private var activeAccountId by mutableStateOf<String?>(null)
     private var showAddSheet by mutableStateOf(false)
     private var telemetry by mutableStateOf(HomeTelemetry())
@@ -111,23 +125,32 @@ class MainActivity : ComponentActivity() {
     private var lastUpdateCheckElapsedMs: Long = 0L
     private lateinit var spaceWebViewBridge: SpaceWebViewBridge
 
-    private var installedVersion by mutableStateOf("1.3.3")
+    private var installedVersion by mutableStateOf("")
     private var availableUpdate by mutableStateOf<AppUpdateInfo?>(null)
-    private var showUpdateDialog by mutableStateOf(false)
     private var isCheckingUpdate by mutableStateOf(false)
     private var updateStatusMessage by mutableStateOf<String?>(null)
     private var isDownloadingUpdate by mutableStateOf(false)
     private var downloadProgress by mutableIntStateOf(0)
     private var downloadError by mutableStateOf<String?>(null)
     private var downloadedApkFile by mutableStateOf<File?>(null)
-    private var cardSoundEnabled by mutableStateOf(true)
     private var backgroundMonitorEnabled by mutableStateOf(true)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         enableHighRefreshRate()
-        configureSystemBars(isHome = true)
+        val appPrefs = AppPrefs.of(this)
+        accountSort = AccountSort.fromId(appPrefs.getString(AppPrefs.SORT, null))
+        themeMode = ThemeMode.fromId(appPrefs.getString(AppPrefs.THEME, null))
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val ram = android.app.ActivityManager.MemoryInfo()
+        val activityManager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+        activityManager.getMemoryInfo(ram)
+        webViewManager.maxWarm = maxWarmWebViews(ram.totalMem, activityManager.isLowRamDevice)
+        webViewManager.isProtected = { it == activeAccountId || groupRoom.isDispatchingAccount(it) }
+        webViewManager.onLoadError = { id, failed ->
+            failedLoadIds = if (failed) failedLoadIds + id else failedLoadIds - id
+        }
 
         accountRepository = AccountRepository(this)
         telemetryCollector = TelemetryCollector(this)
@@ -149,15 +172,11 @@ class MainActivity : ComponentActivity() {
             }
         )
         accounts = accountRepository.loadAccounts()
+        seenReplies = SeenReplies(this)
+        ReplyWatchService.screen = this
         dailyActivity = accountRepository.loadRecentDailyActivity()
         installedVersion = GitHubUpdateManager.getInstalledVersionName(this)
-        val appPrefs = getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
-        cardSoundEnabled = appPrefs.getBoolean("card_sound_enabled", true)
-        backgroundMonitorEnabled = appPrefs.getBoolean("bg_monitor_enabled", true)
-        CardSoundEffects.enabled = cardSoundEnabled
-        MuseNotificationHelper.ensureChannels(this)
-        requestNotificationPermissionIfNeeded()
-        handleNotificationIntent(intent)
+        backgroundMonitorEnabled = appPrefs.getBoolean(AppPrefs.BACKGROUND_MONITOR, true)
         checkForAppUpdate(manual = false)
 
         if (!webViewManager.isMultiProfileSupported) {
@@ -168,12 +187,20 @@ class MainActivity : ComponentActivity() {
             ).show()
         }
 
+        // A recreated activity gets its old intent again; that link was already handled.
+        if (savedInstanceState == null) handleIntent(intent)
+
         setContent {
-            MuseVaultTheme {
+            val dark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            LaunchedEffect(dark) { configureSystemBars(dark) }
+            MuseVaultTheme(dark = dark) {
                 val activeAccount = accounts.firstOrNull { it.id == activeAccountId }
 
                 LaunchedEffect(activeAccountId, selectedHomeTab) {
-                    configureSystemBars(isHome = activeAccountId == null, homeTab = selectedHomeTab)
                     if (activeAccountId == null) {
                         val isTelemetryTab = selectedHomeTab == HomeTab.MONITOR
                         refreshTelemetry(probeNetwork = telemetry.museOnline == null, checkCookies = true)
@@ -236,8 +263,31 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    AccountSwitcherScreen(
-                        accounts = accounts,
+                    HomeScreen(
+                        state = HomeState(
+                            accounts = accounts,
+                            tab = selectedHomeTab,
+                            sort = accountSort,
+                            warmAccountIds = warmAccountIds,
+                            maxWarm = webViewManager.maxWarm,
+                            telemetry = telemetry,
+                            activity = dailyActivity,
+                            themeMode = themeMode,
+                            backgroundMonitor = backgroundMonitorEnabled,
+                            notifications = notificationState,
+                            installedVersion = installedVersion,
+                            groupIsLocal = !groupRoom.config.isConfigured,
+                            update = UpdateUiState(
+                                enabled = GitHubUpdateManager.isEnabled,
+                                latestVersion = availableUpdate?.latestVersion,
+                                notes = availableUpdate?.releaseNotes.orEmpty(),
+                                isChecking = isCheckingUpdate,
+                                isDownloading = isDownloadingUpdate,
+                                progress = downloadProgress,
+                                message = downloadError ?: updateStatusMessage
+                            )
+                        ),
+                        actions = homeActions,
                         groupRoomContent = {
                             GroupRoomPage(
                                 room = groupRoom,
@@ -245,123 +295,31 @@ class MainActivity : ComponentActivity() {
                                 onOpenAccount = ::openAccount,
                                 onWakeAccount = ::warmGroupRoomAgent
                             )
-                        },
-                        selectedHomeTab = selectedHomeTab,
-                        selectedFilter = selectedFilter,
-                        telemetry = telemetry,
-                        warmAccountIds = warmAccountIds,
-                        cookieAccountIds = cookieAccountIds,
-                        onHomeTabSelected = { selectedHomeTab = it },
-                        onFilterSelected = { selectedFilter = it },
-                        onRefreshTelemetry = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
-                        onOpenAccount = { target -> openAccount(target) },
-                        onAddAccountClick = { showAddSheet = true },
-                        onRenameAccount = { target, newLabel -> renameAccount(target, newLabel) },
-                        onPickAvatarPhoto = { target ->
-                            pendingAvatarAccountId = target.id
-                            avatarPickerLauncher.launch("image/*")
-                        },
-                        onUpdateAvatarStyle = { target, accentId, iconId, clearPhoto ->
-                            if (clearPhoto) {
-                                accountRepository.deleteAvatarImage(target.avatarPath)
-                            }
-                            updateAccountField(target.id) {
-                                it.copy(
-                                    accentId = accentId,
-                                    avatarIconId = iconId,
-                                    avatarPath = if (clearPhoto) null else it.avatarPath
-                                )
-                            }
-                        },
-                        onResetSession = { target -> resetAccountSession(target) },
-                        onDeleteAccount = { target -> deleteAccount(target) },
-                        onCloseWarmTab = { target -> closeWarmTab(target) },
-                        onCloseAllWarmTabs = { closeAllWarmTabs() },
-                        onSyncAccountQuota = { target ->
-                            val synced = webViewManager.syncAccountUsageById(target.id)
-                            if (!synced) {
-                                openAccount(target)
-                            }
-                        },
-                        installedVersion = installedVersion,
-                        availableUpdate = availableUpdate,
-                        showUpdateDialog = showUpdateDialog,
-                        isCheckingUpdate = isCheckingUpdate,
-                        updateStatusMessage = updateStatusMessage,
-                        isDownloadingUpdate = isDownloadingUpdate,
-                        downloadProgress = downloadProgress,
-                        downloadError = downloadError,
-                        hasDownloadedApk = downloadedApkFile?.exists() == true,
-                        cardSoundEnabled = cardSoundEnabled,
-                        backgroundMonitorEnabled = backgroundMonitorEnabled,
-                        onCheckUpdateClick = { checkForAppUpdate(manual = true) },
-                        onOpenUpdateDialog = { showUpdateDialog = true },
-                        onDismissUpdateDialog = {
-                            if (!isDownloadingUpdate) showUpdateDialog = false
-                        },
-                        onStartUpdateDownload = { startOrInstallUpdate() },
-                        onToggleCardSound = { enabled ->
-                            cardSoundEnabled = enabled
-                            CardSoundEffects.enabled = enabled
-                            getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
-                                .edit().putBoolean("card_sound_enabled", enabled).apply()
-                        },
-                        onToggleBackgroundMonitor = { enabled ->
-                            backgroundMonitorEnabled = enabled
-                            getSharedPreferences("muse_app_prefs", MODE_PRIVATE)
-                                .edit().putBoolean("bg_monitor_enabled", enabled).apply()
-                            if (!enabled) {
-                                webViewManager.pauseOtherWebViews(exceptId = activeAccountId)
-                            } else {
-                                webViewManager.resumeAllWarmWebViews()
-                            }
                         }
                     )
 
                     if (showAddSheet) {
-                        AddAccountSheet(
-                            suggestedLabel = accountRepository.nextSuggestedLabel(accounts),
-                            onDismiss = { showAddSheet = false },
-                            onCreateAndOpen = { label, accentId, iconId ->
+                        MuseSheet(onDismiss = { showAddSheet = false }) {
+                            val draft = MuseAccount(
+                                id = "draft",
+                                label = accountRepository.nextSuggestedLabel(accounts),
+                                accentId = AccentPreset.entries[accounts.size % AccentPreset.entries.size].id
+                            )
+                            AccountEditorContent("Tambah akun", "Tambah dan login", draft) { label, accentId, iconId, _ ->
                                 showAddSheet = false
                                 createAndOpenAccount(label, accentId, iconId)
                             }
-                        )
+                        }
                     }
                 } else {
                     WebViewWorkspaceScreen(
                         activeAccount = activeAccount,
                         allAccounts = accounts,
+                        warmAccountIds = warmAccountIds,
+                        loadFailed = activeAccount.id in failedLoadIds,
                         renderEpoch = webViewRenderEpoch,
                         webViewFactory = { context, account, onProgressChanged ->
-                            webViewManager.setAccountEventCallbacks(
-                                accountId = account.id,
-                                onIdentityDetected = { name ->
-                                    updateAccountField(account.id) { it.copy(detectedName = name) }
-                                },
-                                onSessionStatus = { vmState, vmName, expired ->
-                                    updateAccountField(account.id) {
-                                        it.copy(
-                                            vmState = vmState ?: it.vmState,
-                                            vmName = vmName ?: it.vmName,
-                                            sessionExpired = expired
-                                        )
-                                    }
-                                },
-                                onIncomingMessage = { _ ->
-                                    val isForegroundAccount = activeAccountId == account.id
-                                    if (!isForegroundAccount && !groupRoom.shouldSuppressUnread(account.id)) {
-                                        // Show in-app message icon badge only (no OS status-bar notification)
-                                        updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
-                                    }
-                                },
-                                onApprovalsUpdated = { count ->
-                                    updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
-                                },
-                                onScheduledTasksUpdated = { tasks ->
-                                    updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
-                                }
-                            )
+                            listenToAccount(account.id)
                             webViewManager.getOrCreateWebView(
                                 context = context,
                                 account = account,
@@ -399,6 +357,7 @@ class MainActivity : ComponentActivity() {
                         onWebAction = { testId ->
                             webViewManager.triggerWebAction(activeAccount.id, testId)
                         },
+                        takeStartUrl = ::takeStartUrl,
                         onWebViewDetached = { detachedAccountId ->
                             if (backgroundMonitorEnabled) {
                                 webViewManager.attachToBackgroundHost(detachedAccountId, backgroundWebViewHost)
@@ -408,15 +367,226 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 }
+
+                    val link = incomingLink
+                    if (link != null && accounts.isNotEmpty()) {
+                        MuseSheet(onDismiss = { incomingLink = null }) {
+                            LinkAccountContent(MuseLinks.isInvite(link), accounts) {
+                                incomingLink = null
+                                openAccountAt(it, link)
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
+    private val homeActions = HomeActions(
+        selectTab = { selectedHomeTab = it },
+        changeSort = {
+            accountSort = it
+            appPrefs().edit().putString(AppPrefs.SORT, it.id).apply()
+        },
+        openAccount = { openAccount(it) },
+        addAccount = { showAddSheet = true },
+        editAccount = { target, label, accentId, iconId, clearPhoto ->
+            if (clearPhoto) accountRepository.deleteAvatarImage(target.avatarPath)
+            updateAccountField(target.id) {
+                it.copy(
+                    label = label,
+                    accentId = accentId,
+                    avatarIconId = iconId,
+                    avatarPath = if (clearPhoto) null else it.avatarPath
+                )
+            }
+        },
+        pickPhoto = {
+            pendingAvatarAccountId = it.id
+            avatarPickerLauncher.launch("image/*")
+        },
+        syncQuota = { if (!webViewManager.syncAccountUsageById(it.id)) openAccount(it) },
+        resetSession = { resetAccountSession(it) },
+        deleteAccount = { deleteAccount(it) },
+        closeTab = { closeWarmTab(it) },
+        closeAllTabs = { closeAllWarmTabs() },
+        refresh = { refreshTelemetry(probeNetwork = true, checkCookies = true) },
+        changeTheme = {
+            themeMode = it
+            appPrefs().edit().putString(AppPrefs.THEME, it.id).apply()
+        },
+        changeBackgroundMonitor = { enabled ->
+            backgroundMonitorEnabled = enabled
+            appPrefs().edit().putBoolean(AppPrefs.BACKGROUND_MONITOR, enabled).apply()
+            if (enabled) webViewManager.resumeAllWarmWebViews() else webViewManager.pauseOtherWebViews(activeAccountId)
+            refreshNotificationState()
+        },
+        allowNotifications = { askForNotifications() },
+        allowBackground = {
+            openSettings(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        },
+        testNotification = {
+            accounts.firstOrNull()?.let { ReplyNotifier.reply(this, it, "Notifikasi berfungsi. Ketuk untuk membuka akun ini.") }
+                ?: Toast.makeText(this, "Tambah akun dulu", Toast.LENGTH_SHORT).show()
+        },
+        openNetwork = { openAccountAt(it, MuseLinks.NETWORK_URL) },
+        pasteInvite = { pasteInvite() },
+        checkUpdate = { checkForAppUpdate(manual = true) },
+        installUpdate = { startOrInstallUpdate() }
+    )
+
+    override val loadedAccountIds: Set<String>
+        get() = webViewManager.warmAccountIds
+
+    override fun updateAccount(accountId: String, change: (MuseAccount) -> MuseAccount) =
+        updateAccountField(accountId, change)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        val accountId = intent?.getStringExtra(ReplyNotifier.EXTRA_ACCOUNT_ID)
+        if (accountId != null) {
+            accounts.firstOrNull { it.id == accountId }?.let { openAccount(it) }
+            return
+        }
+        val shared = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.dataString
+            Intent.ACTION_SEND -> intent.getStringExtra(Intent.EXTRA_TEXT)
+            else -> return
+        }
+        receiveLink(shared)
+    }
+
+    private fun receiveLink(text: String?) {
+        val link = MuseLinks.find(text)
+        when {
+            link == null -> Toast.makeText(this, "Tidak ada tautan undangan muse.ai", Toast.LENGTH_SHORT).show()
+            accounts.isEmpty() -> {
+                // Kept until the first account exists, then offered.
+                incomingLink = link
+                Toast.makeText(this, "Tambah akun dulu untuk membuka tautan ini", Toast.LENGTH_LONG).show()
+            }
+            else -> incomingLink = link
+        }
+    }
+
+    private fun pasteInvite() {
+        val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
+        receiveLink(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString())
+    }
+
+    private fun openAccountAt(account: MuseAccount, url: String) {
+        if (activeAccountId == account.id && webViewManager.openUrl(account.id, url)) return
+        startUrl = account.id to url
+        openAccount(account)
+    }
+
+    private fun takeStartUrl(accountId: String): String? =
+        startUrl?.takeIf { it.first == accountId }?.second.also { startUrl = null }
+
+    private fun listenToAccount(accountId: String) {
+        webViewManager.setAccountEventCallbacks(
+            accountId = accountId,
+            onIdentityDetected = { name -> updateAccountField(accountId) { it.copy(detectedName = name) } },
+            onSessionStatus = { vmState, vmName, expired ->
+                updateAccountField(accountId) {
+                    it.copy(vmState = vmState ?: it.vmState, vmName = vmName ?: it.vmName, sessionExpired = expired)
+                }
+            },
+            onIncomingMessage = { preview -> onReplyArriving(accountId, preview) },
+            onApprovalsUpdated = { count ->
+                val account = accounts.firstOrNull { it.id == accountId }
+                if (account != null && count > account.pendingApprovalsCount && !isViewing(accountId)) {
+                    ReplyNotifier.approval(this, account, count)
+                }
+                updateAccountField(accountId) { it.copy(pendingApprovalsCount = count) }
+            },
+            onScheduledTasksUpdated = { tasks -> updateAccountField(accountId) { it.copy(scheduledTasks = tasks) } }
+        )
+    }
+
+    private fun isViewing(accountId: String) = isOnScreen && activeAccountId == accountId
+
+    /** A reply is reported in pieces while it is written; announce it once, after it has been quiet for a moment. */
+    private fun onReplyArriving(accountId: String, preview: String) {
+        if (isViewing(accountId) || groupRoom.shouldSuppressUnread(accountId)) return
+        pendingReplies.remove(accountId)?.cancel()
+        pendingReplies[accountId] = lifecycleScope.launch {
+            delay(REPLY_QUIET_MS)
+            pendingReplies.remove(accountId)
+            val snapshot = webViewManager.readReply(accountId)
+            if (snapshot != null) seenReplies.record(accountId, snapshot)
+            if (isViewing(accountId)) return@launch
+            updateAccountField(accountId) { it.copy(unreadCount = it.unreadCount + 1) }
+            // On the account list the badge is already in view.
+            val badgeVisible = isOnScreen && activeAccountId == null
+            val account = accounts.firstOrNull { it.id == accountId }
+            if (account != null && !badgeVisible) {
+                ReplyNotifier.reply(this@MainActivity, account, snapshot?.text?.take(ReplyWatchService.PREVIEW_LENGTH) ?: preview)
+            }
+        }
+    }
+
+    /** What is on screen now has been read, so a later background check must not announce it. */
+    private fun markCurrentReplySeen(accountId: String) {
+        lifecycleScope.launch {
+            webViewManager.readReply(accountId)?.let { seenReplies.record(accountId, it) }
+        }
+    }
+
+    private fun refreshNotificationState() {
+        val power = getSystemService(android.os.PowerManager::class.java)
+        notificationState = NotificationState(
+            allowed = ReplyNotifier.canNotify(this),
+            unrestrictedBattery = power == null || power.isIgnoringBatteryOptimizations(packageName)
+        )
+        ReplyWatchService.sync(this)
+    }
+
+    private fun askForNotifications() {
+        val canAsk = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && (
+            !appPrefs().getBoolean(AppPrefs.ASKED_NOTIFICATIONS, false) ||
+                shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS)
+            )
+        if (canAsk) {
+            appPrefs().edit().putBoolean(AppPrefs.ASKED_NOTIFICATIONS, true).apply()
+            notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            openSettings(
+                Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName)
+            )
+        }
+    }
+
+    private fun openSettings(intent: Intent) {
+        runCatching { startActivity(intent) }.onFailure {
+            Toast.makeText(this, "Buka lewat Setelan Android", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun appPrefs() = AppPrefs.of(this)
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Give memory back before Android kills the whole app and every open chat with it.
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_MODERATE) {
+            webViewManager.trimWarm(exceptId = activeAccountId)
+            warmAccountIds = webViewManager.warmAccountIds
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        isOnScreen = true
+        refreshNotificationState()
         val currentId = activeAccountId
-        webViewManager.resumeAllWarmWebViews()
+        if (backgroundMonitorEnabled) webViewManager.resumeAllWarmWebViews()
         if (groupRoom.activeDispatchAccountIds.isNotEmpty()) {
             webViewManager.nudgeWarmWebViews(groupRoom.activeDispatchAccountIds)
             groupRoom.refreshNow()
@@ -426,6 +596,9 @@ class MainActivity : ComponentActivity() {
                 sessionStartElapsedMs = SystemClock.elapsedRealtime()
             }
             webViewManager.resumeActiveWebView(currentId)
+            webViewManager.setAccountBackgroundState(currentId, inBackground = false)
+            ReplyNotifier.clear(this, currentId)
+            updateAccountField(currentId) { it.copy(unreadCount = 0) }
         } else {
             refreshTelemetry(probeNetwork = false, checkCookies = true)
             if (SystemClock.elapsedRealtime() - lastUpdateCheckElapsedMs >= 30L * 60L * 1000L) {
@@ -437,8 +610,15 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
-        // Keep active Muse Space dispatch WebViews running across brief minimizes
-        webViewManager.pauseAllWebViews(exceptIds = groupRoom.activeDispatchAccountIds)
+        isOnScreen = false
+        activeAccountId?.let(::markCurrentReplySeen)
+        if (backgroundMonitorEnabled && notificationState.allowed) {
+            // Loaded accounts keep running under ReplyWatchService, including the one just left.
+            activeAccountId?.let { webViewManager.setAccountBackgroundState(it, inBackground = true) }
+        } else {
+            // Keep active Muse Space dispatch WebViews running across brief minimizes
+            webViewManager.pauseAllWebViews(exceptIds = groupRoom.activeDispatchAccountIds)
+        }
         super.onPause()
     }
 
@@ -449,7 +629,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun warmGroupRoomAgents() {
-        val toWarm = groupRoom.members.filter { it.hasSavedCookie }.take(6)
+        val toWarm = groupRoom.members.filter { it.hasSavedCookie }.take(minOf(2, webViewManager.maxWarm))
         toWarm.forEach { groupRoom.markUnreadSuppressed(it.account.id, 10_000L) }
         lifecycleScope.launch {
             spaceWebViewBridge.warmAccounts(toWarm)
@@ -474,32 +654,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun prepareAccountWebViewForSpace(account: MuseAccount): android.webkit.WebView {
-        webViewManager.setAccountEventCallbacks(
-            accountId = account.id,
-            onIdentityDetected = { name ->
-                updateAccountField(account.id) { it.copy(detectedName = name) }
-            },
-            onSessionStatus = { vmState, vmName, expired ->
-                updateAccountField(account.id) {
-                    it.copy(
-                        vmState = vmState ?: it.vmState,
-                        vmName = vmName ?: it.vmName,
-                        sessionExpired = expired
-                    )
-                }
-            },
-            onIncomingMessage = { _ ->
-                if (activeAccountId != account.id && !groupRoom.shouldSuppressUnread(account.id)) {
-                    updateAccountField(account.id) { it.copy(unreadCount = it.unreadCount + 1) }
-                }
-            },
-            onApprovalsUpdated = { count ->
-                updateAccountField(account.id) { it.copy(pendingApprovalsCount = count) }
-            },
-            onScheduledTasksUpdated = { tasks ->
-                updateAccountField(account.id) { it.copy(scheduledTasks = tasks) }
-            }
-        )
+        listenToAccount(account.id)
 
         val webView = webViewManager.getOrCreateWebView(
             context = this,
@@ -548,7 +703,8 @@ class MainActivity : ComponentActivity() {
                     multiProfileSupported = webViewManager.isMultiProfileSupported,
                     warmWebViewCount = webViewManager.warmCount,
                     cookieProfileCount = detectedCookies.size,
-                    previous = telemetry
+                    previous = telemetry,
+                    includeStorage = selectedHomeTab == HomeTab.MONITOR
                 )
             }
             telemetry = if (probeNetwork) snapshot.copy(isProbing = true) else snapshot
@@ -586,22 +742,12 @@ class MainActivity : ComponentActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun configureSystemBars(isHome: Boolean, homeTab: HomeTab = HomeTab.ACCOUNTS) {
-        if (isHome) {
-            window.statusBarColor = 0xFFF4F6FA.toInt()
-            window.navigationBarColor = 0xFFFFFFFF.toInt()
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = true
-                isAppearanceLightNavigationBars = true
-            }
-        } else {
-            val obsidian = 0xFF0B0D0F.toInt()
-            window.statusBarColor = obsidian
-            window.navigationBarColor = obsidian
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = false
-                isAppearanceLightNavigationBars = false
-            }
+    private fun configureSystemBars(dark: Boolean) {
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
         }
     }
 
@@ -610,11 +756,21 @@ class MainActivity : ComponentActivity() {
         flushActiveSessionDuration()
         webViewManager.flushAllCookies()
         if (leavingId != null) {
+            markCurrentReplySeen(leavingId)
             updateAccountField(leavingId) { if (it.unreadCount > 0) it.copy(unreadCount = 0) else it }
         }
         // Keep warm WebViews running while inside the app so incoming messages trigger in-app badges
         activeAccountId = null
         refreshTelemetry(probeNetwork = true, checkCookies = true)
+        // Asked once, after an account has been used: only then is there something to be notified about.
+        if (backgroundMonitorEnabled && !notificationState.allowed &&
+            !appPrefs().getBoolean(AppPrefs.ASKED_NOTIFICATIONS, false) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            askForNotifications()
+        } else {
+            ReplyWatchService.sync(this)
+        }
     }
 
     private fun flushActiveSessionDuration() {
@@ -662,6 +818,7 @@ class MainActivity : ComponentActivity() {
         dailyActivity = accountRepository.loadRecentDailyActivity()
         sessionStartElapsedMs = SystemClock.elapsedRealtime()
         activeAccountId = account.id
+        ReplyNotifier.clear(this, account.id)
         webViewManager.setAccountBackgroundState(account.id, inBackground = false)
     }
 
@@ -686,16 +843,10 @@ class MainActivity : ComponentActivity() {
         activeAccountId = newAccount.id
     }
 
-    private fun renameAccount(account: MuseAccount, newLabel: String) {
-        val updated = accounts.map { item ->
-            if (item.id == account.id) item.copy(label = newLabel) else item
-        }
-        accounts = updated
-        accountRepository.saveAccounts(updated)
-    }
-
     private fun resetAccountSession(account: MuseAccount) {
         groupRoom.invalidate(account.id)
+        seenReplies.forget(account.id)
+        ReplyNotifier.clear(this, account.id)
         if (activeAccountId == account.id) {
             flushActiveSessionDuration()
             activeAccountId = null
@@ -708,7 +859,12 @@ class MainActivity : ComponentActivity() {
                 item.copy(
                     status = AccountStatus.NEW,
                     lastOpenedText = "Sesi direset",
-                    usageQuota = null
+                    usageQuota = null,
+                    sessionExpired = false,
+                    detectedName = null,
+                    unreadCount = 0,
+                    pendingApprovalsCount = 0,
+                    scheduledTasks = emptyList()
                 )
             } else {
                 item
@@ -736,7 +892,7 @@ class MainActivity : ComponentActivity() {
             previous.additionalPermanent != normalized.additionalPermanent
 
         val updated = accounts.map { item ->
-            if (item.id == accountId) item.copy(usageQuota = normalized) else item
+            if (item.id == accountId) item.copy(usageQuota = normalized, sessionExpired = false) else item
         }
         accounts = updated
         accountRepository.saveAccounts(updated)
@@ -757,6 +913,8 @@ class MainActivity : ComponentActivity() {
 
     private fun deleteAccount(account: MuseAccount) {
         groupRoom.invalidate(account.id)
+        seenReplies.forget(account.id)
+        ReplyNotifier.clear(this, account.id)
         if (activeAccountId == account.id) {
             sessionStartElapsedMs = 0L
             activeAccountId = null
@@ -824,27 +982,8 @@ class MainActivity : ComponentActivity() {
         return WebChromeClient.FileChooserParams.parseResult(resultCode, data)
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleNotificationIntent(intent)
-    }
-
-    private fun handleNotificationIntent(intent: Intent?) {
-        val targetAccountId = intent?.getStringExtra(MuseNotificationHelper.EXTRA_ACCOUNT_ID) ?: return
-        val target = accounts.firstOrNull { it.id == targetAccountId } ?: return
-        openAccount(target)
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
     private fun checkForAppUpdate(manual: Boolean) {
-        if (isCheckingUpdate) return
+        if (!GitHubUpdateManager.isEnabled || isCheckingUpdate) return
         isCheckingUpdate = true
         lastUpdateCheckElapsedMs = SystemClock.elapsedRealtime()
         if (manual) {
@@ -855,9 +994,6 @@ class MainActivity : ComponentActivity() {
                 is UpdateCheckResult.Available -> {
                     availableUpdate = result.info
                     updateStatusMessage = "Update v${result.info.latestVersion} tersedia"
-                    if (manual) {
-                        showUpdateDialog = true
-                    }
                 }
                 is UpdateCheckResult.UpToDate -> {
                     availableUpdate = null
@@ -865,7 +1001,7 @@ class MainActivity : ComponentActivity() {
                     if (manual) {
                         Toast.makeText(
                             this@MainActivity,
-                            "Muse Multi sudah versi terbaru (v${result.currentVersion})",
+                            "Sekawan sudah versi terbaru (v${result.currentVersion})",
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -884,7 +1020,8 @@ class MainActivity : ComponentActivity() {
     private fun startOrInstallUpdate() {
         val info = availableUpdate ?: return
         val existingFile = downloadedApkFile
-        if (existingFile != null && existingFile.exists()) {
+        // A newer release may have appeared since the last download.
+        if (existingFile != null && existingFile.exists() && existingFile.name.contains("-${info.latestVersion}.apk")) {
             GitHubUpdateManager.installApk(this, existingFile)
             return
         }
@@ -912,6 +1049,8 @@ class MainActivity : ComponentActivity() {
 
     private fun updateAccountField(accountId: String, transform: (MuseAccount) -> MuseAccount) {
         val updated = accounts.map { if (it.id == accountId) transform(it) else it }
+        // Page observers report the same values repeatedly; do not write or recompose for those.
+        if (updated == accounts) return
         accounts = updated
         accountRepository.saveAccounts(updated)
     }
@@ -920,7 +1059,10 @@ class MainActivity : ComponentActivity() {
         flushActiveSessionDuration()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
+        if (ReplyWatchService.screen === this) ReplyWatchService.screen = null
         webViewManager.destroyAll()
         super.onDestroy()
     }
 }
+
+private const val REPLY_QUIET_MS = 4_000L

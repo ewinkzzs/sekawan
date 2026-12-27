@@ -51,6 +51,13 @@ data class SpaceMessage(
 internal class CloudflareSpaceClient(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     private val secureRandom = SecureRandom()
+    private val roomDir = java.io.File(context.applicationContext.filesDir, "group_rooms").apply { mkdirs() }
+    private val localStores = java.util.concurrent.ConcurrentHashMap<String, LocalSpaceStore>()
+
+    private fun local(config: SpaceConfig): LocalSpaceStore =
+        localStores.getOrPut(config.normalizedRoom) {
+            LocalSpaceStore(java.io.File(roomDir, "${config.normalizedRoom}.json"))
+        }
 
     fun loadConfig(): SpaceConfig {
         var baseUrl = (prefs.getString(KEY_BASE_URL, "") ?: "").trim()
@@ -148,6 +155,7 @@ internal class CloudflareSpaceClient(context: Context) {
 
     suspend fun fetchMessages(config: SpaceConfig, afterId: Long = 0L): Result<List<SpaceMessage>> =
         withContext(Dispatchers.IO) {
+            if (!config.isConfigured) return@withContext runCatching { local(config).fetch(afterId) }
             runSafeNetwork("Gagal memuat pesan grup", retryOnce = true) {
                 require(config.isConfigured) { "Layanan ruang grup belum siap" }
                 val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
@@ -181,6 +189,7 @@ internal class CloudflareSpaceClient(context: Context) {
         mentions: List<String>,
         role: String = "user"
     ): Result<SpaceMessage> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) return@withContext runCatching { local(config).post(sender, text, mentions, role) }
         runSafeNetwork("Gagal mengirim pesan ke grup", retryOnce = true) {
             require(config.isConfigured) { "Layanan ruang grup belum siap" }
             val endpoint = "${config.normalizedBaseUrl}/api/messages"
@@ -214,6 +223,7 @@ internal class CloudflareSpaceClient(context: Context) {
     }
 
     suspend fun deleteMessage(config: SpaceConfig, messageId: Long): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) return@withContext runCatching { local(config).delete(messageId) }
         runSafeNetwork("Gagal menghapus pesan") {
             require(config.isConfigured) { "Layanan ruang grup belum siap" }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
@@ -233,6 +243,7 @@ internal class CloudflareSpaceClient(context: Context) {
     }
 
     suspend fun clearRoom(config: SpaceConfig): Result<Unit> = withContext(Dispatchers.IO) {
+        if (!config.isConfigured) return@withContext runCatching { local(config).clear() }
         runSafeNetwork("Gagal membersihkan ruang grup") {
             require(config.isConfigured) { "Layanan ruang grup belum siap" }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
@@ -343,32 +354,6 @@ internal class CloudflareSpaceClient(context: Context) {
         return stripped.ifBlank { fallback }
     }
 
-    fun buildAgentInstructionPrompt(config: SpaceConfig, member: RoomMember): String {
-        val url = config.normalizedBaseUrl.ifBlank { DEFAULT_SPACE_URL }
-        val room = config.normalizedRoom
-        val authFlag = if (config.token.isNotBlank()) {
-            " -H \"Authorization: Bearer ${config.token}\""
-        } else {
-            ""
-        }
-        return buildString {
-            appendLine("Kamu terhubung ke grup diskusi bersama bernama Muse Space.")
-            appendLine("- Namamu di grup: ${member.account.label}")
-            appendLine("- Handle mention kamu: @${member.mention}")
-            appendLine("- Room: $room")
-            appendLine()
-            appendLine("1. Cara membaca pesan terbaru di grup:")
-            appendLine("curl -s$authFlag \"$url/api/messages?room=$room&after=0\"")
-            appendLine()
-            appendLine("2. Cara mengirim balasan ke grup:")
-            appendLine("curl -s -X POST$authFlag -H \"Content-Type: application/json\" \\")
-            appendLine("  -d '{\"room\":\"$room\",\"sender\":\"${member.account.label}\",\"role\":\"agent\",\"text\":\"<isi balasanmu>\"}' \\")
-            appendLine("  \"$url/api/messages\"")
-            appendLine()
-            appendLine("Cek pesan terbaru di grup tersebut. Jika ada pesan untuk @${member.mention} atau semua anggota, segera balas dengan ringkas dan jelas.")
-        }
-    }
-
     private fun openConnection(endpoint: String, method: String, token: String): HttpURLConnection {
         return (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -376,7 +361,7 @@ internal class CloudflareSpaceClient(context: Context) {
             readTimeout = 12000
             instanceFollowRedirects = true
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "MuseMulti-Android")
+            setRequestProperty("User-Agent", "Sekawan-Android")
             if (DEFAULT_CLIENT_KEY.isNotBlank()) {
                 setRequestProperty("X-Muse-Client", DEFAULT_CLIENT_KEY)
             }

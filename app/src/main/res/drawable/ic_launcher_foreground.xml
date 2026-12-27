@@ -4,30 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Neo-Bento Cream card container with Ink border -->
-    <path
-        android:fillColor="#FAF4DF"
-        android:strokeColor="#1B1B1F"
-        android:strokeWidth="2.6"
-        android:pathData="M37,27h34a10,10 0 0,1 10,10v34a10,10 0 0,1 -10,10h-34a10,10 0 0,1 -10,-10v-34a10,10 0 0,1 10,-10z" />
-
-    <!-- Subtle lavender accent bar at bottom of card -->
-    <path
-        android:fillColor="#AFAAF5"
-        android:pathData="M34,74h40a2,2 0 0,1 0,4h-40a2,2 0 0,1 0,-4z" />
-
-    <!-- Bold Teal Deep M monogram -->
-    <path
-        android:fillColor="#1F5E52"
-        android:pathData="M37,68 L37,39 L44.5,39 L54,54 L63.5,39 L71,39 L71,68 L64.5,68 L64.5,49.5 L56,62.5 L52,62.5 L43.5,49.5 L43.5,68 Z" />
-
-    <!-- Playful Yellow + Ink live telemetry badge on top-right -->
-    <path
-        android:fillColor="#F6B531"
-        android:strokeColor="#1B1B1F"
-        android:strokeWidth="2"
-        android:pathData="M73,35m-6.5,0a6.5,6.5 0 1,1 13,0a6.5,6.5 0 1,1 -13,0" />
-    <path
-        android:fillColor="#F4768B"
-        android:pathData="M73,35m-2.5,0a2.5,2.5 0 1,1 5,0a2.5,2.5 0 1,1 -5,0" />
+    <path android:fillColor="#2563EB" android:fillType="evenOdd" android:pathData="M40.2 27.7H40.2A12.5 12.5 0 0 1 52.7 40.2V49.7A3 3 0 0 1 49.7 52.7H40.2A12.5 12.5 0 0 1 27.7 40.2V40.2A12.5 12.5 0 0 1 40.2 27.7Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M35.1 42.6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM44.1 42.6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z" />
+    <path android:fillColor="#C2410C" android:fillType="evenOdd" android:pathData="M67.8 27.7H67.8A12.5 12.5 0 0 1 80.3 40.2V40.2A12.5 12.5 0 0 1 67.8 52.7H58.3A3 3 0 0 1 55.3 49.7V40.2A12.5 12.5 0 0 1 67.8 27.7Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M57.9 42.6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM66.9 42.6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z" />
+    <path android:fillColor="#15803D" android:fillType="evenOdd" android:pathData="M40.2 55.3H49.7A3 3 0 0 1 52.7 58.3V67.8A12.5 12.5 0 0 1 40.2 80.3H40.2A12.5 12.5 0 0 1 27.7 67.8V67.8A12.5 12.5 0 0 1 40.2 55.3Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M35.1 65.4a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM44.1 65.4a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z" />
+    <path android:fillColor="#6D4AE6" android:fillType="evenOdd" android:pathData="M58.3 55.3H67.8A12.5 12.5 0 0 1 80.3 67.8V67.8A12.5 12.5 0 0 1 67.8 80.3H67.8A12.5 12.5 0 0 1 55.3 67.8V58.3A3 3 0 0 1 58.3 55.3Z" />
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M57.9 65.4a3 3 0 1 0 6 0a3 3 0 1 0 -6 0ZM66.9 65.4a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z" />
 </vector>

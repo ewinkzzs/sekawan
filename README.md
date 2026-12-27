@@ -1,121 +1,77 @@
 <div align="center">
-  <img src="app/src/main/res/drawable-nodpi/ic_muse_mascots.png" width="190" alt="Muse Multi Mascots" />
-
-  <h1>Muse Multi</h1>
-
-  <p>
-    <strong>Container multi-akun Android untuk muse.ai dengan isolasi sesi penuh dan tampilan kartu geser.</strong>
-  </p>
-
-  <p>
-    <em>Lightweight Android multi-profile container for muse.ai: isolated WebView sessions, swipe-up gradient card deck, live weekly/additional token popup, custom gallery avatars, and in-app unread message badges.</em>
-  </p>
-
-  <p>
-    <a href="https://github.com/peraja/muse-multi/releases/download/v1.4.7/MuseMulti-v1.4.7.apk">
-      <img src="https://img.shields.io/badge/DOWNLOAD_APK_(.APK)-V1.4.7_%E2%80%A2_~1.8_MB-2D7FF9?style=for-the-badge&labelColor=4A4D55" alt="Download APK v1.4.7" />
-    </a>
-    &nbsp;
-    <a href="https://github.com/peraja/muse-multi/releases/tag/v1.4.7">
-      <img src="https://img.shields.io/badge/HALAMAN_RELEASES-CHANGELOG-1F2328?style=for-the-badge&logo=github&labelColor=555860" alt="Halaman Releases" />
-    </a>
-  </p>
-
-  <p>
-    <img src="https://img.shields.io/badge/OS-Android_8.0%2B_(API_26%2B)-2D7FF9?style=flat-square&labelColor=4A4D55" alt="Android 8.0+" />
-    <img src="https://img.shields.io/badge/Built_with-Kotlin_%2B_Compose-7F52FF?style=flat-square&logo=kotlin&logoColor=white&labelColor=4A4D55" alt="Built with Kotlin + Compose" />
-    <img src="https://img.shields.io/badge/Install-Direct_APK-189E68?style=flat-square&labelColor=4A4D55" alt="Direct APK" />
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-F2994A?style=flat-square&labelColor=4A4D55" alt="MIT License" /></a>
-  </p>
-
-  <p>
-    <a href="#download">Download</a> &bull;
-    <a href="#fitur-utama">Fitur Utama</a> &bull;
-    <a href="#cara-pakai">Cara Pakai</a> &bull;
-    <a href="#build-dari-source">Build dari Source</a> &bull;
-    <a href="#english-guide">English Guide</a>
-  </p>
-
-  <br />
-
-  <a href="https://github.com/peraja/muse-multi/releases/latest">
-    <img src="assets/muse-multi-flyer.jpg" width="420" alt="Flyer Muse Multi — Multi Account, Pantau Sisa Token, Komunikasi Antar Agent" />
-  </a>
+  <img src="docs/sekawan-logo.svg" width="140" alt="Logo Sekawan" />
+  <h1>Sekawan</h1>
+  <p><strong>Banyak akun muse.ai di satu HP Android, tiap akun dengan login terpisah.</strong></p>
 </div>
 
----
+Turunan dari Muse Multi, [peraja/muse-multi](https://github.com/peraja/muse-multi) v1.4.7 (MIT). Tampilan ditulis ulang, inti multi-profil WebView dipertahankan.
 
-## Download
+## Unduh
 
-Unduh file installer langsung tanpa perlu build ulang:
+APK terbaru ada di [halaman rilis](https://github.com/ewinkzzs/sekawan/releases/latest). Setelah terpasang, versi berikutnya bisa dipasang dari **Setelan**, **Periksa pembaruan**.
 
-- **Direct APK (`v1.4.7` Universal)**: [MuseMulti-v1.4.7.apk](https://github.com/peraja/muse-multi/releases/download/v1.4.7/MuseMulti-v1.4.7.apk) (~1.8 MB, mendukung `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`)
-- **Semua Rilis & Catatan Perubahan**: [GitHub Releases](https://github.com/peraja/muse-multi/releases)
+Pasang pembaruan di atas versi lama. Mencopot aplikasi menghapus semua login.
 
-### Langkah Pemasangan
-1. Unduh file **`MuseMulti-v1.4.7.apk`** di perangkat Android (minimal Android 8.0 / API 26).
-2. Buka file APK lalu izinkan pemasangan dari sumber tidak dikenal jika diminta sistem.
-3. Jalankan **Muse Multi**, buat kartu akun baru, dan login ke `https://muse.ai` pada masing-masing profil.
+## Tampilan
 
----
+| Akun | Mode gelap | Sesi | Pindah akun |
+| :---: | :---: | :---: | :---: |
+| ![Akun](docs/home_light.png) | ![Gelap](docs/home_dark.png) | ![Sesi](docs/sessions.png) | ![Pindah akun](docs/workspace_dark.png) |
 
-## Fitur Utama
+Gambar dirender oleh tes dengan data contoh.
 
-- **Dompet Kartu Akun (Swipe-Up Deck)**: Profil akun tersusun bertumpuk seperti kartu dengan gradien warna berbeda, pita blur di bagian bawah, serta efek bunyi *card-flick* dan getaran ringan tiap kali digeser ke atas atau ke bawah.
-- **Popup Sisa Token Weekly & Additional**: Ketuk badan kartu untuk memeriksa sisa kuota Weekly, tanggal reset, dan Additional Tokens beserta tombol kelola cepat. Ketuk ikon panah masuk (`↗`) untuk langsung masuk ke sesi akun.
-- **Grid Mini 3 Kolom**: Semua profil akun tampil ringkas di bawah tumpukan kartu supaya perpindahan akun tetap cepat tanpa scroll jauh.
-- **Avatar Galeri & Tema Kartu**: Pilih foto langsung dari galeri HP (tersimpan lokal secara permanen), pakai 7 ikon bawaan, atau ganti 6 tema gradien kartu.
-- **Toolbar Navigasi di Atas WebView**: Tombol **Home**, dropdown **Ganti Akun** cepat (beserta avatar dan sisa kuota), **Sync Kuota**, **Reload**, serta pintasan **Chats**, **Search**, dan **Settings** tanpa menutupi layar chat.
-- **Badge Pesan Masuk Dalam Aplikasi**: Tab akun yang aktif di RAM tetap memantau balasan baru di latar belakang dan menyalakan ikon pesan merah di kartu akun, grid mini, bottom bar, serta dropdown toolbar. Begitu akun dibuka, badge otomatis hilang.
-- **Auto-Update dari GitHub Releases**: Otomatis memeriksa rilis terbaru dari repo GitHub saat aplikasi dibuka, menampilkan banner & popup catatan rilis, mengunduh APK dengan progress bar, dan membuka installer Android langsung dari dalam aplikasi.
-- **Monitor & Manajemen Sesi**: Pantau waktu respon `muse.ai`, pemakaian RAM perangkat, heap aplikasi, grafik aktivitas 7 hari, status kuota semua akun dengan tombol `Sync` / `Buka`, serta tombol **Bebaskan** untuk melegakan memori WebView tanpa menghapus login.
+## Cara pakai
 
----
-
-## Cara Pakai
-
-| Aksi | Cara Melakukan |
+| Aksi | Cara |
 | :--- | :--- |
-| **Ganti kartu di depan** | Geser kartu ke **atas** atau **bawah**, atau ketuk salah satu kotak di **Grid Mini 3 Kolom** |
-| **Cek sisa token Weekly & Additional** | Ketuk **badan kartu** depan untuk membuka popup kuota & menu akun |
-| **Masuk ke akun `muse.ai`** | Ketuk tombol lingkaran panah **`↗`** di kartu utama atau di grid mini |
-| **Ganti foto avatar / warna kartu** | Ketuk langsung **avatar** pada kartu, atau pilih **Avatar** dari popup kartu |
-| **Pindah akun saat sedang chat** | Ketuk **dropdown nama akun** di toolbar atas WebView, atau ketuk **Home** |
-| **Hemat RAM tanpa logout** | Buka tab **Monitor**, lalu tekan **Tutup** per akun atau **Bebaskan RAM** |
-| **Obrolan Grup Multi-Akun** | Buka tab **Grup**, ketik `@` untuk memilih akun (atau kirim ke semua), geser kiri untuk balas kutipan, geser kanan untuk tag nama saja |
+| Buka akun | Ketuk barisnya |
+| Pakai akun dengan token terbanyak | Tombol **Buka** di kartu hijau |
+| Lihat token, ganti nama, foto, hapus | Ketuk **⋮** atau tekan lama barisnya |
+| Pindah akun saat chat | Ketuk nama akun di bar atas |
+| Hemat RAM tanpa logout | Tab **Sesi**, lalu **Tutup** |
+| Tanya beberapa akun sekaligus | Tab **Grup**, ketik `@` |
+| Buka Muse Network sebuah akun | Tab **Network**, ketuk akunnya |
+| Terima undangan Muse Network | Salin tautannya, lalu tab **Network**, **Tempel undangan**. Bisa juga bagikan tautannya ke Sekawan |
+| Atur notifikasi atau tema | Tab **Setelan** |
 
-Tab **Grup (Muse Space)** menyediakan ruang obrolan privat otomatis per perangkat untuk memanggil satu atau beberapa akun Muse secara paralel di latar belakang. Ketuk ikon `⋮` pada tiap pesan untuk **Balas**, **Kirim ulang ke Muse**, atau **Hapus** pesan satuan.
+## Pemasangan
 
----
+Perlu Android 8.0 atau lebih baru. ID aplikasinya `com.musemulti.next`, jadi terpasang di samping Muse Multi asli dan menimpa versi 2.x sebelumnya tanpa menghapus login. Data dan login Muse Multi asli tidak ikut pindah: tambahkan akun dan login lagi.
 
-## Build dari Source
+## Notifikasi
 
-### Prasyarat
-- JDK 17 atau JDK 21
-- Android SDK (`compileSdk 34`, `minSdk 26`, `build-tools 34.0.0`)
+muse.ai hanya bisa mengirim push ke aplikasi resmi Meta, jadi aplikasi ini memantau sendiri:
 
-### Perintah Build
+- Akun yang terbuka di memori dipantau terus, juga saat aplikasi di latar.
+- Akun lain yang sudah login dicek bergiliran tiap 15 menit.
+- Selama memantau, Android menampilkan notifikasi tetap "Memantau balasan Muse".
+- Percakapan yang baru pertama kali dilihat hanya dicatat, tidak diumumkan.
+
+Kalau notifikasi telat, buka **Setelan**, **Izinkan jalan di latar**. Pembaca balasan bergantung pada struktur halaman muse.ai dan bisa perlu diperbarui kalau Meta mengubahnya.
+
+## Muse Network
+
+Koneksi, percakapan antar-Muse, dan izin berbagi tetap diatur di halaman Network muse.ai. Aplikasi ini membuka halaman itu per akun dan meneruskan undangan ke akun yang kamu pilih.
+
+## Data
+
+- Login tiap akun disimpan di profil WebView terpisah dan tidak ikut dicadangkan ke cloud.
+- Obrolan grup disimpan di HP. Pesannya hanya dikirim ke muse.ai lewat akun yang dipilih. Server Cloudflare hanya dipakai kalau kamu mengisi konfigurasinya sendiri saat build.
+- Skrip yang membaca kuota dan balasan hanya aktif di alamat muse.ai.
+
+## Build
+
+Butuh JDK 17 dan Android SDK 34.
+
 ```bash
-# Debug APK
-./gradlew assembleDebug
-
-# Release APK (siapkan keystore.properties terlebih dahulu)
+./gradlew testDebugUnitTest   # tes dan screenshot, hasil di app/build/shots
 ./gradlew assembleRelease
 ```
 
----
+Tanpa `keystore.properties`, APK ditandatangani dengan kunci debug milik komputer yang membangunnya. APK dari komputer lain tidak bisa menimpa rilis di sini, karena kuncinya berbeda.
 
-## English Guide
-
-**Muse Multi** is a native Android container (`Kotlin` + `Jetpack Compose` + `androidx.webkit` `ProfileStore`) for running multiple isolated `https://muse.ai` accounts on a single device.
-
-- **Direct Download**: Grab the latest APK from [Releases](https://github.com/peraja/muse-multi/releases/latest) (`Android 8.0+ / API 26+`).
-- **Isolated Profiles**: Every account keeps separate cookies, localStorage, and WebView data.
-- **Card-Stack Switcher**: Swipe up or down to cycle accounts with tactile sound, tap a card to inspect Weekly/Additional token quotas, and tap `↗` to enter the workspace.
-- **Direct Connection**: No proxy or third-party server is used; all chats and quotas connect directly to `https://muse.ai` over HTTPS (`usesCleartextTraffic="false"`).
-
----
+Tombol pembaruan membaca rilis dari `updateRepo` di `gradle.properties`. Kalau kamu membuat turunan, ganti dengan repo sendiri.
 
 ## Lisensi
 
-Proyek ini menggunakan lisensi **MIT**. Lihat file [LICENSE](LICENSE) untuk detail lengkap.
+MIT, lihat [LICENSE](LICENSE).

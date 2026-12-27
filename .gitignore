@@ -22,3 +22,7 @@ cloudflare-space/
 # Compiled binaries (distributed via GitHub Releases)
 *.apk
 *.aab
+
+# JVM crash reports, which include environment details
+hs_err_pid*.log
+replay_pid*.log

@@ -17,12 +17,15 @@ import java.util.Date
 import java.util.Locale
 
 class TelemetryCollector(private val context: Context) {
+    @Volatile private var lastStorageScanMs = 0L
+    @Volatile private var lastStorageBytes = 0L
 
     fun collectLocalSnapshot(
         multiProfileSupported: Boolean,
         warmWebViewCount: Int,
         cookieProfileCount: Int,
-        previous: HomeTelemetry
+        previous: HomeTelemetry,
+        includeStorage: Boolean
     ): HomeTelemetry {
         val runtime = Runtime.getRuntime()
         val heapUsedMb = ((runtime.totalMemory() - runtime.freeMemory()) / (1024 * 1024)).toInt()
@@ -37,7 +40,13 @@ class TelemetryCollector(private val context: Context) {
         val usedRamGb = usedRamBytes / (1024f * 1024f * 1024f)
         val ramPercent = ((usedRamBytes * 100L) / totalRamBytes).toInt().coerceIn(0, 100)
 
-        val storageBytes = calculateAppWebDataSize()
+        // Walking every profile directory is slow, so only do it when shown and at most once a minute.
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (includeStorage && (lastStorageScanMs == 0L || nowMs - lastStorageScanMs > STORAGE_SCAN_INTERVAL_MS)) {
+            lastStorageBytes = calculateAppWebDataSize()
+            lastStorageScanMs = nowMs
+        }
+        val storageBytes = lastStorageBytes
         val freeGb = runCatching {
             val stat = StatFs(Environment.getDataDirectory().path)
             stat.availableBytes / (1024f * 1024f * 1024f)
@@ -76,7 +85,7 @@ class TelemetryCollector(private val context: Context) {
                 connectTimeout = 4500
                 readTimeout = 4500
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "MuseMultiContainer/1.0")
+                setRequestProperty("User-Agent", "Sekawan/1.0")
             }
             try {
                 val code = conn.responseCode
@@ -86,7 +95,7 @@ class TelemetryCollector(private val context: Context) {
                         connectTimeout = 4500
                         readTimeout = 4500
                         instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", "MuseMultiContainer/1.0")
+                        setRequestProperty("User-Agent", "Sekawan/1.0")
                         setRequestProperty("Range", "bytes=0-0")
                     }
                     try {
@@ -139,5 +148,9 @@ class TelemetryCollector(private val context: Context) {
     private fun formatNow(): String {
         val fmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
         return fmt.format(Date())
+    }
+
+    private companion object {
+        const val STORAGE_SCAN_INTERVAL_MS = 60_000L
     }
 }

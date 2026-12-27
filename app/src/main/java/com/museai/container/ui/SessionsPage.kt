@@ -1,305 +1,266 @@
 package com.museai.container.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun PageTitle(title: String, action: @Composable () -> Unit = {}) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .heightIn(min = 64.dp)
+            .padding(start = 4.dp, top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 34.sp),
+            color = MuseColors.TextPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        action()
+    }
+}
+
+@Composable
+fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MuseColors.SurfaceWhite,
+        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
+        modifier = modifier.fillMaxWidth()
+    ) { content() }
+}
 
 @Composable
 fun SessionsPage(
     accounts: List<MuseAccount>,
     telemetry: HomeTelemetry,
+    activity: List<DailyActivityPoint>,
     warmAccountIds: Set<String>,
-    cookieAccountIds: Set<String>,
-    onRefreshTelemetry: () -> Unit,
-    onAddAccountClick: () -> Unit,
+    maxWarm: Int,
+    onRefresh: () -> Unit,
     onOpenAccount: (MuseAccount) -> Unit,
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
-    onResetSession: (MuseAccount) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val warmAccounts = remember(accounts, warmAccountIds) {
-        accounts.filter { it.id in warmAccountIds }
-    }
-    val cookieAccounts = remember(accounts, cookieAccountIds) {
-        accounts.filter { it.id in cookieAccountIds }
-    }
+    val warm = remember(accounts, warmAccountIds) { accounts.filter { it.id in warmAccountIds } }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 112.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "sessions_header", contentType = "header") {
-            LightPageHeader(
-                title = "Sesi & RAM",
-                onRefresh = onRefreshTelemetry,
-                onAddClick = onAddAccountClick
-            )
+        item(key = "title") {
+            PageTitle("Sesi") { HeaderIconButton(Icons.Rounded.Refresh, "Periksa ulang", onRefresh) }
         }
-
-        // Compact RAM summary + Bebaskan action
-        item(key = "ram_summary", contentType = "summary") {
-            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                EditorialCard(
-                    shape = RoundedCornerShape(22.dp),
-                    containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle
+        item(key = "connection") {
+            val (label, color) = when {
+                telemetry.isProbing -> "Memeriksa muse.ai" to MuseColors.TextMuted
+                telemetry.museOnline == true -> "muse.ai terhubung" to MuseColors.StatusLive
+                telemetry.museOnline == false -> "muse.ai tidak terjangkau" to MuseColors.StatusDanger
+                else -> "Koneksi belum diperiksa" to MuseColors.TextMuted
+            }
+            SectionCard {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Box(
+                        Modifier
+                            .size(12.dp)
+                            .clip(CircleShape)
+                            .background(color)
+                    )
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MuseColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (telemetry.museOnline == true && telemetry.museLatencyMs != null) {
+                        Text(
+                            "${telemetry.museLatencyMs} ms",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MuseColors.TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "warm") {
+            SectionCard {
+                Column(modifier = Modifier.padding(vertical = 12.dp)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(start = 16.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Terbuka di memori", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
                             Text(
-                                text = "${warmAccounts.size} Tab di RAM",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MuseColors.TextPrimary
-                            )
-                            Text(
-                                text = "Heap ${telemetry.appHeapUsedMb}/${telemetry.appHeapMaxMb} MB • ${cookieAccounts.size} cookie tersimpan",
+                                "${warm.size} dari maksimal $maxWarm untuk HP ini",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MuseColors.TextSecondary
                             )
                         }
-
-                        if (warmAccounts.isNotEmpty()) {
-                            Surface(
-                                onClick = onCloseAllWarmTabs,
-                                shape = CircleShape,
-                                color = MuseColors.StatusDangerBg
+                        if (warm.isNotEmpty()) {
+                            TextButton(onClick = onCloseAllWarmTabs) {
+                                Text("Tutup semua", color = MuseColors.StatusDanger)
+                            }
+                        }
+                    }
+                    if (warm.isEmpty()) {
+                        Text(
+                            "Akun yang dibuka tetap siap di sini, jadi pindah akun tidak perlu memuat ulang.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MuseColors.TextSecondary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                    warm.forEach { account ->
+                        Surface(onClick = { onOpenAccount(account) }, color = Color.Transparent) {
+                            Row(
+                                modifier = Modifier
+                                    .heightIn(min = 60.dp)
+                                    .padding(start = 16.dp, end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Text(
-                                    text = "Bebaskan",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.StatusDangerText,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
+                                AccountAvatar(account, size = 36.dp, showLiveDot = true)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        account.label,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MuseColors.TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        "Dipakai ${formatCompactDuration(account.totalSessionSeconds)} total",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MuseColors.TextSecondary
+                                    )
+                                }
+                                UnreadBadge(account.unreadCount)
+                                TextButton(onClick = { onCloseWarmTab(account) }) {
+                                    Text("Tutup", color = MuseColors.TextSecondary)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+        item(key = "device") {
+            SectionCard {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row {
+                        Text(
+                            "RAM HP terpakai",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MuseColors.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "${telemetry.deviceRamPercent}%",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MuseColors.TextPrimary
+                        )
+                    }
+                    QuotaBar(
+                        telemetry.deviceRamPercent,
+                        if (telemetry.deviceRamPercent >= 85) MuseColors.StatusWarn else MuseColors.StatusInfo,
+                        height = 8.dp
+                    )
+                    Text(
+                        "Data semua akun memakai ${formatBytes(telemetry.profileStorageBytes)} penyimpanan",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MuseColors.TextSecondary
+                    )
+                }
+            }
+        }
+        if (activity.any { it.count > 0 }) {
+            item(key = "activity") { ActivityCard(activity) }
+        }
+    }
+}
 
-        item(key = "warm_section_label", contentType = "section_label") {
+@Composable
+private fun ActivityCard(activity: List<DailyActivityPoint>) {
+    val max = activity.maxOf { it.count }.coerceAtLeast(1)
+    SectionCard {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Akun dibuka, 7 hari terakhir", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .height(120.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Tab Aktif",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MuseColors.TextPrimary
-                )
-                Text(
-                    text = "${warmAccounts.size} berjalan",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextMuted
-                )
-            }
-        }
-
-        if (warmAccounts.isEmpty()) {
-            item(key = "no_warm", contentType = "empty") {
-                Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                    EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
-                        containerColor = MuseColors.SurfaceWhite,
-                        borderColor = MuseColors.BorderSubtle
+                activity.forEach { point ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = "${point.dayLabel}, ${point.count} kali"
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            text = "Belum ada tab WebView aktif di RAM.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MuseColors.TextSecondary,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            }
-        } else {
-            items(
-                items = warmAccounts,
-                key = { "warm_${it.id}" },
-                contentType = { "warm_card" }
-            ) { account ->
-                Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                    EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
-                        containerColor = MuseColors.SurfaceWhite,
-                        borderColor = MuseColors.BorderSubtle
-                    ) {
-                        Row(
+                        Text("${point.count}", style = MaterialTheme.typography.labelMedium, color = MuseColors.TextSecondary)
+                        Box(
                             modifier = Modifier
+                                .weight(1f)
                                 .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .padding(vertical = 4.dp),
+                            contentAlignment = Alignment.BottomCenter
                         ) {
-                            AccountAvatar(account = account, size = 44.dp, showLiveDot = true)
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = account.label,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "Durasi: ${formatCompactDuration(account.totalSessionSeconds)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextSecondary
-                                )
-                            }
-
-                            Surface(
-                                onClick = { onOpenAccount(account) },
-                                shape = CircleShape,
-                                color = MuseColors.Accent
-                            ) {
-                                Text(
-                                    text = "Buka",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color.White,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            }
-
-                            Surface(
-                                onClick = { onCloseWarmTab(account) },
-                                shape = CircleShape,
-                                color = MuseColors.StatusDangerBg
-                            ) {
-                                Text(
-                                    text = "Tutup",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MuseColors.StatusDangerText,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                )
-                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.7f)
+                                    .fillMaxHeight((point.count / max.toFloat()).coerceAtLeast(0.04f))
+                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                    .background(if (point.count > 0) MuseColors.Accent else MuseColors.SurfaceMuted)
+                            )
                         }
-                    }
-                }
-            }
-        }
-
-        item(key = "cookie_section_label", contentType = "section_label") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Cookie Tersimpan",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MuseColors.TextPrimary
-                )
-                Text(
-                    text = "${cookieAccounts.size}/${accounts.size} profil",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextMuted
-                )
-            }
-        }
-
-        if (cookieAccounts.isEmpty()) {
-            item(key = "no_cookies", contentType = "empty") {
-                Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                    EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
-                        containerColor = MuseColors.SurfaceWhite,
-                        borderColor = MuseColors.BorderSubtle
-                    ) {
-                        Text(
-                            text = "Belum ada profil yang menyimpan cookie login muse.ai.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MuseColors.TextSecondary,
-                            modifier = Modifier.padding(16.dp)
-                        )
-                    }
-                }
-            }
-        } else {
-            items(
-                items = cookieAccounts,
-                key = { "cookie_${it.id}" },
-                contentType = { "cookie_card" }
-            ) { account ->
-                Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                    EditorialCard(
-                        shape = RoundedCornerShape(20.dp),
-                        containerColor = MuseColors.SurfaceWhite,
-                        borderColor = MuseColors.BorderSubtle
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            AccountAvatar(account = account, size = 44.dp)
-
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = account.label,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${account.openCount}x dibuka • ${account.lastOpenedText}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            Surface(
-                                onClick = { onResetSession(account) },
-                                shape = CircleShape,
-                                color = MuseColors.AccentSoft
-                            ) {
-                                Text(
-                                    text = "Reset",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.AccentText,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                                )
-                            }
-                        }
+                        Text(point.dayLabel, style = MaterialTheme.typography.labelMedium, color = MuseColors.TextSecondary)
                     }
                 }
             }

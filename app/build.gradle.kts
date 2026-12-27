@@ -46,12 +46,15 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.peraja.musemulti"
+        // Keep this id and the signing key: Android only updates in place, with logins kept, when both match.
+        applicationId = "com.musemulti.next"
         minSdk = 26
         targetSdk = 34
-        versionCode = 15
-        versionName = "1.4.7"
+        versionCode = 220
+        versionName = "2.2.0"
 
+        // "owner/repo" whose GitHub releases feed the in-app updater. Empty hides the updater.
+        buildConfigField("String", "UPDATE_REPO", "\"${project.findProperty("updateRepo") ?: ""}\"")
         buildConfigField("String", "SPACE_MASK_HEX", "\"$spaceMaskHex\"")
         buildConfigField("String", "SPACE_EP_HEX", "\"$spaceEndpointHex\"")
         buildConfigField("String", "SPACE_CK_HEX", "\"$spaceClientKeyHex\"")
@@ -76,6 +79,9 @@ android {
             isShrinkResources = true
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
+            } else {
+                // Installable for testing; use keystore.properties for anything you distribute.
+                signingConfig = signingConfigs.getByName("debug")
             }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -91,6 +97,15 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.maxParallelForks = 1
+            it.maxHeapSize = "768m"
+            it.systemProperty("roborazzi.test.record", "true")
+        }
     }
 
     buildFeatures {
@@ -110,4 +125,12 @@ dependencies {
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.13")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.32.2")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.32.2")
+    testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

@@ -1,5 +1,7 @@
 package com.museai.container.ui
 
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -135,6 +137,16 @@ internal fun GroupRoomPage(
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var localError by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    if (confirmClear) {
+        ConfirmDialog(
+            title = "Bersihkan obrolan grup?",
+            message = "Semua pesan di grup ini dihapus dan tidak bisa dikembalikan. Chat di tiap akun Muse tetap ada.",
+            confirmLabel = "Bersihkan",
+            onDismiss = { confirmClear = false },
+            onConfirm = { confirmClear = false; room.clearHistory() }
+        )
+    }
     var draftFieldValue by remember { mutableStateOf(TextFieldValue(room.draft)) }
     val listState = rememberLazyListState()
     val composerFocusRequester = remember { FocusRequester() }
@@ -159,6 +171,12 @@ internal fun GroupRoomPage(
                 localError = null
             }
         }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let(room::appendDictatedText)
     }
 
     fun cancelVoiceCapture() {
@@ -355,9 +373,7 @@ internal fun GroupRoomPage(
     val selectedMembers = room.resolvedSelectedMembers()
 
     DisposableEffect(room.config.normalizedBaseUrl, room.config.normalizedRoom, room.config.token) {
-        if (room.config.isConfigured) {
-            room.startPolling()
-        }
+        room.startPolling()
         onDispose {
             room.stopPolling()
         }
@@ -373,9 +389,7 @@ internal fun GroupRoomPage(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
             .imePadding()
-            .padding(bottom = 78.dp)
     ) {
         // Header
         Row(
@@ -390,32 +404,15 @@ internal fun GroupRoomPage(
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Text(
-                    text = "Muse Space",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 23.sp),
+                    text = "Grup",
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 34.sp),
                     color = MuseColors.TextPrimary
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = if (room.config.isConfigured && room.isConnected) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
-                        contentDescription = null,
-                        tint = if (room.config.isConfigured && room.isConnected) MuseColors.StatusLive else MuseColors.TextMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = when {
-                            !room.config.isConfigured -> "Cloudflare Space belum diatur"
-                            room.isConnected -> "Room #${room.config.normalizedRoom} • Live"
-                            else -> "Room #${room.config.normalizedRoom} • Menghubungkan..."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (room.isConnected) MuseColors.StatusLiveText else MuseColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = if (room.config.isConfigured) "Tersimpan di server grup" else "Tersimpan di HP ini",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MuseColors.TextSecondary
+                )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -426,7 +423,7 @@ internal fun GroupRoomPage(
                         color = MuseColors.SurfaceWhite,
                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                     ) {
-                        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Muat ulang Space",
@@ -439,12 +436,12 @@ internal fun GroupRoomPage(
 
                 if (room.messages.isNotEmpty()) {
                     Surface(
-                        onClick = { room.clearHistory() },
+                        onClick = { confirmClear = true },
                         shape = CircleShape,
                         color = MuseColors.SurfaceWhite,
                         border = BorderStroke(1.dp, MuseColors.BorderSubtle)
                     ) {
-                        Box(modifier = Modifier.size(38.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteSweep,
                                 contentDescription = "Bersihkan pesan room",
@@ -457,83 +454,10 @@ internal fun GroupRoomPage(
             }
         }
 
-        // Main content: Setup card OR Live Space messages
-        if (!room.config.isConfigured) {
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 8.dp)
-            ) {
-                EditorialCard(
-                    shape = RoundedCornerShape(24.dp),
-                    containerColor = MuseColors.SurfaceWhite,
-                    borderColor = MuseColors.BorderSubtle,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "Hubungkan Cloudflare Space",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = MuseColors.TextPrimary
-                        )
-                        Text(
-                            text = "Semua akun Muse bisa saling baca dan balas di 1 ruang grup bersama melalui Cloudflare Worker gratis (tanpa membebani RAM HP).",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MuseColors.TextSecondary
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MuseColors.SurfaceSoft,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = "Langkah cepat:",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MuseColors.TextPrimary
-                                )
-                                Text(
-                                    text = "1. Deploy folder cloudflare-space/ ke Cloudflare Workers (gratis).\n2. Masukkan URL Worker di pengaturan di bawah.\n3. Tekan tombol Undang untuk menyalin instruksi ke tiap akun Muse.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextSecondary
-                                )
-                            }
-                        }
-
-                        Button(
-                            onClick = { room.refreshNow() },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MuseColors.Accent,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Text("Hubungkan Ulang Space", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                }
-            }
-        } else {
+        Box(modifier = Modifier.weight(1f)) {
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -565,12 +489,12 @@ internal fun GroupRoomPage(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "Ruang privat #${room.config.normalizedRoom} siap",
+                                    text = "Tanya beberapa akun sekaligus",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = MuseColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Ketik @ di bawah untuk memilih satu atau beberapa akun Muse, lalu kirim pesan. Balasan masuk otomatis ke ruang ini.",
+                                    text = "Pilih akun di bawah atau ketik @, lalu kirim pesan. Tanpa memilih, pesan dikirim ke semua akun yang sudah login. Setiap balasan memakai token akun itu.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MuseColors.TextSecondary
                                 )
@@ -968,7 +892,7 @@ internal fun GroupRoomPage(
                         enabled = room.members.isNotEmpty() && !isRecordingVoice,
                         shape = CircleShape,
                         color = MuseColors.AccentSoft,
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -988,13 +912,13 @@ internal fun GroupRoomPage(
                         enabled = !room.isSending && !isRecordingVoice,
                         shape = CircleShape,
                         color = if (room.pendingAttachments.isNotEmpty()) MuseColors.Accent else MuseColors.AccentSoft,
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.AttachFile,
                                 contentDescription = "Lampirkan file",
-                                tint = if (room.pendingAttachments.isNotEmpty()) Color.White else MuseColors.Accent,
+                                tint = if (room.pendingAttachments.isNotEmpty()) MuseColors.InkOnAccent else MuseColors.Accent,
                                 modifier = Modifier.size(19.dp)
                             )
                         }
@@ -1038,12 +962,16 @@ internal fun GroupRoomPage(
                                     stopAndTranscribeVoice()
                                 }
                                 canSendNow -> {
-                                    if (room.config.isConfigured) {
-                                        localError = room.send(context)
-                                        runCatching { composerFocusRequester.requestFocus() }
-                                    } else {
-                                        room.refreshNow()
-                                    }
+                                    localError = room.send(context)
+                                    runCatching { composerFocusRequester.requestFocus() }
+                                }
+                                !room.config.isConfigured -> {
+                                    // No transcription server: use the phone's own speech recognizer.
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
+                                    runCatching { speechLauncher.launch(intent) }
+                                        .onFailure { localError = "HP ini tidak punya layanan suara ke teks. Ketik pesannya." }
                                 }
                                 else -> {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1062,14 +990,14 @@ internal fun GroupRoomPage(
                         enabled = !room.isSending && !room.isTranscribingVoice,
                         shape = CircleShape,
                         color = if (isRecordingVoice) MuseColors.StatusDanger else MuseColors.Accent,
-                        modifier = Modifier.size(44.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             if (room.isSending || room.isTranscribingVoice) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp,
-                                    color = Color.White
+                                    color = MuseColors.InkOnAccent
                                 )
                             } else {
                                 Icon(
@@ -1083,7 +1011,7 @@ internal fun GroupRoomPage(
                                         canSendNow -> "Kirim pesan ke Space"
                                         else -> "Rekam suara ke teks"
                                     },
-                                    tint = Color.White,
+                                    tint = if (isRecordingVoice) MuseColors.InkOnDanger else MuseColors.InkOnAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
@@ -1273,7 +1201,7 @@ private fun SwipeableReplyMessageItem(
                     Icon(
                         imageVector = Icons.Rounded.AlternateEmail,
                         contentDescription = "Tag nama akun",
-                        tint = if (rightProgress >= 1f) Color.White else MuseColors.Accent,
+                        tint = if (rightProgress >= 1f) MuseColors.InkOnAccent else MuseColors.Accent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1295,7 +1223,7 @@ private fun SwipeableReplyMessageItem(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Reply,
                         contentDescription = "Balas pesan ini",
-                        tint = if (leftProgress >= 1f) Color.White else MuseColors.Accent,
+                        tint = if (leftProgress >= 1f) MuseColors.InkOnAccent else MuseColors.Accent,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1345,8 +1273,8 @@ private fun SpaceMessageBubble(
     if (isUser) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = Color(0xFF1E1D1B),
-            border = BorderStroke(1.dp, Color(0xFF2E2C28)),
+            color = MuseColors.UserBubble,
+            border = BorderStroke(1.dp, MuseColors.UserBubbleBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
@@ -1361,7 +1289,7 @@ private fun SpaceMessageBubble(
                     Text(
                         text = message.sender,
                         style = MaterialTheme.typography.labelMedium,
-                        color = Color(0xFFD6D2C9),
+                        color = MuseColors.UserBubbleMeta,
                         modifier = Modifier.weight(1f)
                     )
                     Row(
@@ -1372,13 +1300,13 @@ private fun SpaceMessageBubble(
                             Text(
                                 text = timeText,
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = Color(0xFFA6A198)
+                                color = MuseColors.UserBubbleMeta
                             )
                         }
                         Box {
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
                                     .clickable { menuExpanded = true },
                                 contentAlignment = Alignment.Center
@@ -1477,7 +1405,7 @@ private fun SpaceMessageBubble(
                         Box {
                             Box(
                                 modifier = Modifier
-                                    .size(26.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
                                     .clickable { menuExpanded = true },
                                 contentAlignment = Alignment.Center
@@ -1573,285 +1501,6 @@ private fun MessageActionDropdown(
             },
             onClick = onDelete
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SpaceConfigSheet(
-    currentConfig: SpaceConfig,
-    isTesting: Boolean,
-    statusMessage: String?,
-    onDismiss: () -> Unit,
-    onSaveAndTest: (SpaceConfig) -> Unit,
-    onCreateNewPrivateRoom: () -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var url by remember(currentConfig) { mutableStateOf(currentConfig.baseUrl) }
-    var roomName by remember(currentConfig) { mutableStateOf(currentConfig.roomName) }
-    var token by remember(currentConfig) { mutableStateOf(currentConfig.token) }
-    var displayName by remember(currentConfig) { mutableStateOf(currentConfig.displayName) }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MuseColors.SurfaceWhite,
-        contentColor = MuseColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Pengaturan Cloudflare Space",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MuseColors.TextPrimary
-                )
-                Text(
-                    text = "Tiap perangkat otomatis mendapat ruang privat sendiri. Ubah hanya jika ingin gabung room lain atau pakai server pribadi.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
-            }
-
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                singleLine = true,
-                label = { Text("URL Cloudflare Worker") },
-                placeholder = { Text("https://muse-space.nama.workers.dev", color = MuseColors.TextMuted) },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedTextField(
-                    value = roomName,
-                    onValueChange = { if (it.length <= 32) roomName = it },
-                    singleLine = true,
-                    label = { Text("Room") },
-                    placeholder = { Text("main") },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { if (it.length <= 24) displayName = it },
-                    singleLine = true,
-                    label = { Text("Nama Anda") },
-                    placeholder = { Text("Anda") },
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
-                singleLine = true,
-                label = { Text("Token Rahasia (opsional)") },
-                placeholder = { Text("Sesuai SPACE_TOKEN di Worker", color = MuseColors.TextMuted) },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            if (!statusMessage.isNullOrBlank()) {
-                Text(
-                    text = statusMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    onClick = { if (!isTesting) onCreateNewPrivateRoom() },
-                    shape = CircleShape,
-                    color = MuseColors.SurfaceSoft,
-                    border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-                    modifier = Modifier.height(48.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Room Baru",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MuseColors.TextPrimary
-                        )
-                    }
-                }
-                Button(
-                    onClick = {
-                        onSaveAndTest(
-                            SpaceConfig(
-                                baseUrl = url,
-                                roomName = roomName,
-                                token = token,
-                                displayName = displayName
-                            )
-                        )
-                    },
-                    enabled = !isTesting && url.trim().startsWith("https://"),
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MuseColors.Accent,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                ) {
-                    Text(
-                        text = if (isTesting) "Menguji Koneksi..." else "Simpan & Uji",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SpaceAgentGuideSheet(
-    room: GroupRoom,
-    onDismiss: () -> Unit,
-    onCopyPrompt: (RoomMember) -> Unit,
-    onCopyAndOpen: (RoomMember) -> Unit
-) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MuseColors.SurfaceWhite,
-        contentColor = MuseColors.TextPrimary,
-        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Undang Akun Muse ke Space",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = MuseColors.TextPrimary
-                )
-                Text(
-                    text = "Salin instruksi lalu tempel sekali ke chat akun muse.ai agar agent mulai membaca & membalas di #${room.config.normalizedRoom}.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
-            }
-
-            if (room.members.isEmpty()) {
-                Text(
-                    text = "Belum ada akun Muse. Tambahkan akun dari tab Akun terlebih dahulu.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MuseColors.TextSecondary
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(room.members, key = { it.account.id }) { member ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MuseColors.SurfaceSoft,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                AccountAvatar(account = member.account, size = 36.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = member.account.label,
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = MuseColors.TextPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = "@${member.mention}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MuseColors.TextSecondary
-                                    )
-                                }
-                                Surface(
-                                    onClick = { onCopyPrompt(member) },
-                                    shape = CircleShape,
-                                    color = MuseColors.SurfaceWhite,
-                                    border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                                ) {
-                                    Box(modifier = Modifier.size(36.dp), contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ContentCopy,
-                                            contentDescription = "Salin instruksi ${member.account.label}",
-                                            tint = MuseColors.TextPrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                                Surface(
-                                    onClick = { onCopyAndOpen(member) },
-                                    shape = CircleShape,
-                                    color = MuseColors.Accent
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = "Buka",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = Color.White
-                                        )
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -1,6 +1,7 @@
 package com.museai.container.ui
 
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,13 +25,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,89 +48,70 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
- * Warm Coral-Orange Editorial palette inspired by the user's visual reference:
- * Alabaster canvas (#F6F5F1), pure white rounded cards (#FFFFFF),
- * vibrant tangerine-orange hero & primary accent (#EC6619),
- * and deep obsidian bottom navigation bar (#111113).
+ * Semantic color tokens with a light and a dark value each.
+ * Every text/background pair used in the app is checked against WCAG AA in ContrastTest.
  */
 object MuseColors {
-    // Warm, airy surfaces inspired by the commerce reference
-    val CanvasBg = Color(0xFFF6F5F1)
-    val SurfaceWhite = Color(0xFFFFFFFF)
-    val SurfaceSoft = Color(0xFFF0EFEA)
-    val SurfaceMuted = Color(0xFFE8E6DF)
+    /** Snapshot state, so every reader recomposes when the theme flips. */
+    var isDark by mutableStateOf(false)
+        internal set
 
-    // Borders
-    val BorderSubtle = Color(0xFFE8E5DD)
-    val BorderStrong = Color(0xFFD7D3CA)
-
-    // Text hierarchy
-    val TextPrimary = Color(0xFF171717)
-    val TextSecondary = Color(0xFF5D5A54)
-    val TextMuted = Color(0xFF827F78)
-
-    // Warm orange product accent
-    val Accent = Color(0xFFEC6619)
-    val AccentSoft = Color(0xFFFFEEE4)
-    val AccentBorder = Color(0xFFF5C8AE)
-    val AccentText = Color(0xFFB9430D)
-    val InkOnAccent = Color(0xFFFFFFFF)
-
-    // Obsidian bottom navigation bar
-    val NavBarBg = Color(0xFF111113)
-    val NavIconActive = Color(0xFFFFFFFF)
-    val NavIconInactive = Color(0xFF92939A)
-
-    // Semantic status tokens
-    val StatusLive = Color(0xFF189E68)
-    val StatusLiveBg = Color(0xFFE6F7F0)
-    val StatusLiveText = Color(0xFF0E6E47)
-
-    val StatusInfo = Color(0xFF2D7FF9)
-    val StatusInfoBg = Color(0xFFEAF2FF)
-    val StatusInfoText = Color(0xFF1657B8)
-
-    val StatusDanger = Color(0xFFE03E59)
-    val StatusDangerBg = Color(0xFFFDECEF)
-    val StatusDangerText = Color(0xFFA31B33)
-
-    // Chart capsule accents
-    val BarViolet = Color(0xFF8B6CF6)
-    val BarBlue = Color(0xFF2D7FF9)
-    val BarOlive = Color(0xFF22B07D)
-    val BarOchre = Color(0xFFF2994A)
-    val BarOrange = Color(0xFF2D7FF9)
-
-    // Dark WebView workspace overlay tokens
-    val ObsidianBg = Color(0xFF0B0D0F)
-    val SurfaceGlass = Color(0xF0141619)
-    val SurfaceElevated = Color(0xFF1C1F24)
-    val SurfaceHigh = Color(0xFF242830)
-    val WorkspaceBorder = Color(0xFF313742)
-    val WorkspaceTextPrimary = Color(0xFFF5F6F8)
-    val WorkspaceTextSecondary = Color(0xFFA8B0BC)
-    val WorkspaceTextMuted = Color(0xFF7D8592)
+    val CanvasBg: Color get() = if (isDark) Color(0xFF0F1115) else Color(0xFFF4F5F7)
+    val SurfaceWhite: Color get() = if (isDark) Color(0xFF181B21) else Color(0xFFFFFFFF)
+    val SurfaceSoft: Color get() = if (isDark) Color(0xFF21252D) else Color(0xFFEEF0F3)
+    val SurfaceMuted: Color get() = if (isDark) Color(0xFF2E333D) else Color(0xFFDFE2E8)
+    val BorderSubtle: Color get() = if (isDark) Color(0xFF282D36) else Color(0xFFE3E5EA)
+    val BorderStrong: Color get() = if (isDark) Color(0xFF4A5262) else Color(0xFFC4C9D3)
+    val TextPrimary: Color get() = if (isDark) Color(0xFFF1F3F6) else Color(0xFF14161B)
+    val TextSecondary: Color get() = if (isDark) Color(0xFFB4BAC6) else Color(0xFF4B505C)
+    val TextMuted: Color get() = if (isDark) Color(0xFF9BA2B0) else Color(0xFF5E6472)
+    val Accent: Color get() = if (isDark) Color(0xFFFF8F5A) else Color(0xFFC2410C)
+    val AccentSoft: Color get() = if (isDark) Color(0xFF3A2216) else Color(0xFFFFEDE3)
+    val AccentBorder: Color get() = if (isDark) Color(0xFF6B3A20) else Color(0xFFF2C4A8)
+    val AccentText: Color get() = if (isDark) Color(0xFFFFB08A) else Color(0xFFA8360A)
+    val InkOnAccent: Color get() = if (isDark) Color(0xFF1C0E06) else Color(0xFFFFFFFF)
+    val StatusLive: Color get() = if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+    val StatusLiveBg: Color get() = if (isDark) Color(0xFF14301F) else Color(0xFFE3F5E9)
+    val StatusLiveText: Color get() = if (isDark) Color(0xFF86EFAC) else Color(0xFF14632F)
+    val StatusInfo: Color get() = if (isDark) Color(0xFF7FB0FF) else Color(0xFF2563EB)
+    val StatusInfoBg: Color get() = if (isDark) Color(0xFF17263F) else Color(0xFFE6EEFF)
+    val StatusInfoText: Color get() = if (isDark) Color(0xFFA9C9FF) else Color(0xFF1B4DB8)
+    val StatusWarn: Color get() = if (isDark) Color(0xFFF5B041) else Color(0xFFB45309)
+    val StatusWarnBg: Color get() = if (isDark) Color(0xFF3A2A10) else Color(0xFFFEF1DC)
+    val StatusWarnText: Color get() = if (isDark) Color(0xFFFBCB78) else Color(0xFF8A3F06)
+    val StatusDanger: Color get() = if (isDark) Color(0xFFFF7A8A) else Color(0xFFC8283F)
+    val StatusDangerBg: Color get() = if (isDark) Color(0xFF3D181E) else Color(0xFFFCE8EB)
+    val StatusDangerText: Color get() = if (isDark) Color(0xFFFFA6B0) else Color(0xFF9C1B31)
+    val InkOnDanger: Color get() = if (isDark) Color(0xFF2A0A0F) else Color(0xFFFFFFFF)
+    val UserBubble: Color get() = if (isDark) Color(0xFF2B3240) else Color(0xFF22262F)
+    val UserBubbleBorder: Color get() = if (isDark) Color(0xFF3A4354) else Color(0xFF22262F)
+    val UserBubbleMeta: Color get() = if (isDark) Color(0xFFB4BAC6) else Color(0xFFC3C8D2)
 }
 
-private val MuseEditorialColorScheme = lightColorScheme(
+private fun museColorScheme(dark: Boolean) = (if (dark) darkColorScheme() else lightColorScheme()).copy(
     primary = MuseColors.Accent,
-    onPrimary = Color.White,
+    onPrimary = MuseColors.InkOnAccent,
     primaryContainer = MuseColors.AccentSoft,
     onPrimaryContainer = MuseColors.AccentText,
-    secondary = MuseColors.StatusLive,
-    onSecondary = Color.White,
+    secondaryContainer = MuseColors.AccentSoft,
+    onSecondaryContainer = MuseColors.AccentText,
     background = MuseColors.CanvasBg,
     onBackground = MuseColors.TextPrimary,
     surface = MuseColors.SurfaceWhite,
     onSurface = MuseColors.TextPrimary,
     surfaceVariant = MuseColors.SurfaceSoft,
     onSurfaceVariant = MuseColors.TextSecondary,
-    outline = MuseColors.BorderSubtle,
+    surfaceContainer = MuseColors.SurfaceWhite,
+    surfaceContainerHigh = MuseColors.SurfaceWhite,
+    surfaceContainerLow = MuseColors.SurfaceWhite,
+    outline = MuseColors.BorderStrong,
+    outlineVariant = MuseColors.BorderSubtle,
     error = MuseColors.StatusDanger,
-    onError = Color.White
+    onError = MuseColors.InkOnDanger
 )
 
 val MuseTypography = Typography(
@@ -141,6 +129,12 @@ val MuseTypography = Typography(
         fontSize = 22.sp,
         lineHeight = 27.sp,
         letterSpacing = (-0.5).sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
@@ -186,10 +180,12 @@ val MuseTypography = Typography(
 
 @Composable
 fun MuseVaultTheme(
+    dark: Boolean = false,
     content: @Composable () -> Unit
 ) {
+    if (MuseColors.isDark != dark) MuseColors.isDark = dark
     MaterialTheme(
-        colorScheme = MuseEditorialColorScheme,
+        colorScheme = remember(dark) { museColorScheme(dark) },
         typography = MuseTypography,
         content = content
     )
@@ -251,6 +247,8 @@ fun avatarPresetVector(preset: AvatarIconPreset): ImageVector? = when (preset) {
     AvatarIconPreset.BOLT -> Icons.Rounded.Bolt
 }
 
+private val avatarCache = LruCache<String, ImageBitmap>(24)
+
 @Composable
 fun AccountAvatar(
     account: MuseAccount,
@@ -258,9 +256,13 @@ fun AccountAvatar(
     showLiveDot: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val bitmap = remember(account.avatarPath) {
-        account.avatarPath?.takeIf { File(it).exists() }?.let { path ->
-            runCatching { BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull()
+    // Decode off the main thread and share the result between every place showing this avatar.
+    val path = account.avatarPath
+    val bitmap by produceState(initialValue = path?.let { avatarCache.get(it) }, path) {
+        value = path?.let { p ->
+            avatarCache.get(p) ?: withContext(Dispatchers.IO) {
+                runCatching { BitmapFactory.decodeFile(p)?.asImageBitmap() }.getOrNull()
+            }?.also { avatarCache.put(p, it) }
         }
     }
     val iconVector = avatarPresetVector(AvatarIconPreset.fromId(account.avatarIconId))
@@ -269,9 +271,10 @@ fun AccountAvatar(
         modifier = modifier.size(size),
         contentAlignment = Alignment.Center
     ) {
-        if (bitmap != null) {
+        val loaded = bitmap
+        if (loaded != null) {
             Image(
-                bitmap = bitmap,
+                bitmap = loaded,
                 contentDescription = "Avatar ${account.label}",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
@@ -284,15 +287,14 @@ fun AccountAvatar(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CircleShape)
-                    .background(account.accentColor.copy(alpha = 0.14f))
-                    .border(1.dp, account.accentColor.copy(alpha = 0.30f), CircleShape),
+                    .background(account.accentColor),
                 contentAlignment = Alignment.Center
             ) {
                 if (iconVector != null) {
                     Icon(
                         imageVector = iconVector,
                         contentDescription = "Avatar ${account.label}",
-                        tint = account.accentColor,
+                        tint = Color.White,
                         modifier = Modifier.size(size * 0.48f)
                     )
                 } else {
@@ -302,7 +304,7 @@ fun AccountAvatar(
                             fontWeight = FontWeight.Bold,
                             fontSize = (size.value * 0.33f).sp
                         ),
-                        color = account.accentColor
+                        color = Color.White
                     )
                 }
             }

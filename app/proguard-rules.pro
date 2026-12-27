@@ -1,4 +1,4 @@
-# ProGuard / R8 rules for Muse Multi (with obfuscation enabled for internal classes)
+# ProGuard / R8 rules for Sekawan (with obfuscation enabled for internal classes)
 -keep public class com.museai.container.MainActivity { *; }
 
 # Keep AndroidX WebKit multi-profile interfaces & boundary classes
