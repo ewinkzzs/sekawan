@@ -386,7 +386,7 @@ class MuseWebViewManager {
         if (scheme != "https" && scheme != "http") {
             Toast.makeText(
                 context,
-                "Unduhan skema $scheme belum didukung langsung.",
+                tr("Unduhan skema $scheme belum didukung langsung.", "Downloads from $scheme links are not supported."),
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -412,7 +412,7 @@ class MuseWebViewManager {
                     addRequestHeader("User-Agent", userAgent)
                 }
                 setTitle(fileName)
-                setDescription("Mengunduh dari Muse AI")
+                setDescription(tr("Mengunduh dari Muse AI", "Downloading from Muse AI"))
                 setNotificationVisibility(
                     DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED
                 )
@@ -421,9 +421,9 @@ class MuseWebViewManager {
 
             val manager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
             manager.enqueue(request)
-            Toast.makeText(context, "Mengunduh $fileName", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Mengunduh $fileName", "Downloading $fileName"), Toast.LENGTH_SHORT).show()
         }.onFailure {
-            Toast.makeText(context, "Gagal memulai unduhan", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Gagal memulai unduhan", "Could not start the download"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -434,7 +434,7 @@ class MuseWebViewManager {
         contentDisposition: String,
         mimeType: String
     ) {
-        Toast.makeText(context, "Menyiapkan unduhan...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, tr("Menyiapkan unduhan...", "Preparing the download..."), Toast.LENGTH_SHORT).show()
         val guessed = runCatching {
             URLUtil.guessFileName(blobUrl, contentDisposition, mimeType)
         }.getOrDefault("")
@@ -491,7 +491,7 @@ class MuseWebViewManager {
         Thread {
             runCatching {
                 val commaIdx = dataUrl.indexOf(',')
-                require(commaIdx > 0) { "Format data unduhan tidak valid" }
+                require(commaIdx > 0) { tr("Format data unduhan tidak valid", "Invalid download data") }
                 val meta = dataUrl.substring(5, commaIdx) // strip "data:"
                 val payload = dataUrl.substring(commaIdx + 1)
                 val isBase64 = meta.endsWith(";base64", ignoreCase = true)
@@ -504,16 +504,16 @@ class MuseWebViewManager {
                 } else {
                     URLDecoder.decode(payload, "UTF-8").toByteArray(Charsets.UTF_8)
                 }
-                require(bytes.isNotEmpty()) { "File kosong" }
+                require(bytes.isNotEmpty()) { tr("File kosong", "The file is empty") }
 
                 val finalName = resolveSafeDownloadFileName(suggestedFileName, mimeType)
                 saveBytesToDownloads(appContext, finalName, mimeType, bytes)
                 mainHandler.post {
-                    Toast.makeText(appContext, "Tersimpan di Download: $finalName", Toast.LENGTH_LONG).show()
+                    Toast.makeText(appContext, tr("Tersimpan di Download: $finalName", "Saved to Downloads: $finalName"), Toast.LENGTH_LONG).show()
                 }
             }.onFailure { err ->
                 mainHandler.post {
-                    val msg = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "Gagal menyimpan unduhan"
+                    val msg = err.localizedMessage?.takeIf { it.isNotBlank() } ?: tr("Gagal menyimpan unduhan", "Could not save the download")
                     Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
                 }
             }
@@ -576,12 +576,12 @@ class MuseWebViewManager {
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val itemUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: error("Tidak bisa membuat file di folder Download")
+                ?: error(tr("Tidak bisa membuat file di folder Download", "Could not create a file in Downloads"))
             try {
                 resolver.openOutputStream(itemUri)?.use { out ->
                     out.write(bytes)
                     out.flush()
-                } ?: error("Gagal membuka aliran tulis file")
+                } ?: error(tr("Gagal membuka aliran tulis file", "Could not open the file for writing"))
                 values.clear()
                 values.put(MediaStore.Downloads.IS_PENDING, 0)
                 resolver.update(itemUri, values, null, null)
@@ -853,7 +853,7 @@ class MuseWebViewManager {
         mainHandler.post {
             val webView = cachedWebViews[accountId] ?: return@post
             if (showToast) {
-                Toast.makeText(context.applicationContext, "Terhubung, kembali ke chat Muse...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context.applicationContext, tr("Terhubung, kembali ke chat Muse...", "Connected, returning to the Muse chat..."), Toast.LENGTH_SHORT).show()
             }
             webView.loadUrl(targetUrl)
         }
@@ -896,7 +896,7 @@ class MuseWebViewManager {
 
         fun onBlobDownloadFailed(reason: String) {
             mainHandler.post {
-                Toast.makeText(appContext, "Gagal mengunduh file dari Muse", Toast.LENGTH_SHORT).show()
+                Toast.makeText(appContext, tr("Gagal mengunduh file dari Muse", "Could not download the file from Muse"), Toast.LENGTH_SHORT).show()
             }
         }
         fun onUsageParsed(jsonPayload: String, isManual: Boolean) {
@@ -910,6 +910,7 @@ class MuseWebViewManager {
                         null
                     },
                     weeklyResetText = obj.optString("weeklyResetText", "").trim(),
+                    weeklyResetsAtMs = obj.optLong("weeklyResetsAt", 0L).coerceAtLeast(0L) * 1000L,
                     additionalUsedPercent = if (obj.has("additionalUsedPercent") && !obj.isNull("additionalUsedPercent")) {
                         obj.optInt("additionalUsedPercent").coerceIn(0, 100)
                     } else {
@@ -1198,6 +1199,7 @@ class MuseWebViewManager {
                   planName: planName,
                   weeklyUsedPercent: weeklyPct,
                   weeklyResetText: resetText,
+                  weeklyResetsAt: typeof usage.resetsAt === 'number' ? usage.resetsAt : 0,
                   additionalUsedPercent: addPct,
                   additionalLeftText: addLeft,
                   additionalPermanent: addPermanent

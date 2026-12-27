@@ -1,21 +1,37 @@
 package com.museai.container.ui
 
+import com.museai.container.TokenReset
+import com.museai.container.tr
 import java.util.Locale
 
-enum class AccountSort(val id: String, val label: String) {
-    QUOTA("quota", "Sisa token"),
-    RECENT("recent", "Terakhir dibuka"),
-    NAME("name", "Nama");
+enum class AccountSort(val id: String) {
+    QUOTA("quota"),
+    RECENT("recent"),
+    NAME("name");
+
+    val label: String
+        get() = when (this) {
+            QUOTA -> tr("Sisa token", "Tokens left")
+            RECENT -> tr("Terakhir dibuka", "Last opened")
+            NAME -> tr("Nama", "Name")
+        }
 
     companion object {
         fun fromId(id: String?): AccountSort = entries.firstOrNull { it.id == id } ?: QUOTA
     }
 }
 
-enum class ThemeMode(val id: String, val label: String) {
-    SYSTEM("system", "Ikuti sistem"),
-    LIGHT("light", "Terang"),
-    DARK("dark", "Gelap");
+enum class ThemeMode(val id: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    val label: String
+        get() = when (this) {
+            SYSTEM -> tr("Ikuti sistem", "System")
+            LIGHT -> tr("Terang", "Light")
+            DARK -> tr("Gelap", "Dark")
+        }
 
     companion object {
         fun fromId(id: String?): ThemeMode = entries.firstOrNull { it.id == id } ?: SYSTEM
@@ -70,25 +86,26 @@ fun recommendAccount(accounts: List<MuseAccount>, excludeId: String? = null): Mu
         .maxWithOrNull(compareBy<MuseAccount> { it.weeklyLeft ?: 0 }.thenBy { it.lastOpenedEpochMs })
 
 fun formatRelativeTime(epochMs: Long, nowMs: Long): String {
-    if (epochMs <= 0L) return "belum pernah"
+    if (epochMs <= 0L) return tr("belum pernah", "never")
     val minutes = ((nowMs - epochMs) / 60_000L).coerceAtLeast(0L)
     return when {
-        minutes < 1L -> "baru saja"
-        minutes < 60L -> "$minutes menit lalu"
-        minutes < 24L * 60L -> "${minutes / 60L} jam lalu"
-        else -> "${minutes / (24L * 60L)} hari lalu"
+        minutes < 1L -> tr("baru saja", "just now")
+        minutes < 60L -> tr("$minutes menit lalu", "$minutes min ago")
+        minutes < 24L * 60L -> tr("${minutes / 60L} jam lalu", "${minutes / 60L} h ago")
+        else -> tr("${minutes / (24L * 60L)} hari lalu", "${minutes / (24L * 60L)} d ago")
     }
 }
 
-fun accountStatusLine(account: MuseAccount): String {
+fun accountStatusLine(account: MuseAccount, nowMs: Long = System.currentTimeMillis()): String {
     val quota = account.usageQuota
     return when {
-        account.sessionExpired -> "Sesi berakhir, perlu login ulang"
-        account.status == AccountStatus.NEW -> "Belum dibuka"
-        quota == null || account.weeklyLeft == null -> "Token belum terbaca"
-        account.weeklyLeft == 0 && quota.additionalLeftText.isNotEmpty() -> "Weekly habis, tambahan ${quota.additionalLeftText}"
-        quota.weeklyResetText.isNotEmpty() -> "Reset ${quota.weeklyResetText}"
-        else -> "Token weekly tersisa"
+        account.sessionExpired -> tr("Sesi berakhir, perlu login ulang", "Session ended, sign in again")
+        account.status == AccountStatus.NEW -> tr("Belum dibuka", "Not opened yet")
+        quota == null || account.weeklyLeft == null -> tr("Token belum terbaca", "Tokens not read yet")
+        TokenReset.hasPassed(account, nowMs) -> tr("Sudah reset, buka untuk membaca token", "Reset passed, open to read tokens")
+        account.weeklyLeft == 0 && quota.additionalLeftText.isNotEmpty() -> tr("Weekly habis, tambahan ${quota.additionalLeftText}", "Weekly used up, extra ${quota.additionalLeftText}")
+        quota.weeklyResetText.isNotEmpty() -> tr("Reset ${quota.weeklyResetText}", "Resets ${quota.weeklyResetText}")
+        else -> tr("Token weekly tersisa", "Weekly tokens left")
     }
 }
 
@@ -96,9 +113,9 @@ fun formatCompactDuration(totalSeconds: Long): String {
     val hours = totalSeconds / 3600L
     val minutes = (totalSeconds % 3600L) / 60L
     return when {
-        hours > 0L -> "$hours j $minutes m"
+        hours > 0L -> tr("$hours j $minutes m", "$hours h $minutes m")
         minutes > 0L -> "$minutes m"
-        else -> "$totalSeconds d"
+        else -> tr("$totalSeconds d", "$totalSeconds s")
     }
 }
 

@@ -138,6 +138,8 @@ class ReplyWatchBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             ReplyWatchService.sync(context)
+            // Alarms are lost on both occasions.
+            TokenReset.sync(context, AccountRepository(context).loadAccounts())
         }
     }
 }
@@ -145,6 +147,11 @@ class ReplyWatchBootReceiver : BroadcastReceiver() {
 internal object AppPrefs {
     const val SORT = "account_sort"
     const val THEME = "theme_mode"
+    const val LANGUAGE = "language"
+    const val OFFICE = "virtual_office"
+    const val APP_LOCK = "app_lock"
+    const val RESET_ALERTS = "token_reset_alerts"
+    const val RESETS_ANNOUNCED = "token_resets_announced"
     const val BACKGROUND_MONITOR = "bg_monitor_enabled"
     const val ASKED_NOTIFICATIONS = "asked_notifications"
 

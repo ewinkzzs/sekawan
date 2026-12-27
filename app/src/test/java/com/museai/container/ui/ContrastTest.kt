@@ -32,7 +32,15 @@ class ContrastTest {
                 Triple("warn/surface", c.StatusWarn, c.SurfaceWhite),
                 Triple("danger/surface", c.StatusDanger, c.SurfaceWhite),
                 Triple("danger/soft", c.StatusDanger, c.SurfaceSoft),
-                Triple("bubbleMeta", c.UserBubbleMeta, c.UserBubble)
+                Triple("bubbleMeta", c.UserBubbleMeta, c.UserBubble),
+                Triple("onBubble", Color.White, c.UserBubble),
+                Triple("onHero", c.OnHero, c.Hero),
+                Triple("onHeroSoft", c.OnHeroSoft, c.Hero),
+                Triple("danger/accentSoft", c.StatusDanger, c.AccentSoft),
+                Triple("warnText/surface", c.StatusWarnText, c.SurfaceWhite),
+                Triple("secondary/segment", c.TextSecondary, if (dark) c.SurfaceWhite else c.SurfaceMuted),
+                Triple("primary/officeFloor", c.TextPrimary, if (dark) Color(0xFF1B1E23) else Color(0xFFEFE7DB)),
+                Triple("secondary/officeFloor", c.TextSecondary, if (dark) Color(0xFF1B1E23) else Color(0xFFEFE7DB))
             ) + AccentPreset.entries.map { Triple("white/${it.label}", Color.White, it.color) }
             pairs.forEach { (name, fg, bg) ->
                 val r = ratio(fg, bg)

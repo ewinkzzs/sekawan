@@ -1,5 +1,6 @@
 package com.museai.container.ui
 
+import com.museai.container.tr
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -88,7 +89,7 @@ fun AccountDetailContent(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    account.detectedName ?: "Dibuka ${formatRelativeTime(account.lastOpenedEpochMs, nowMs)}",
+                    account.detectedName ?: tr("Dibuka ${formatRelativeTime(account.lastOpenedEpochMs, nowMs)}", "Opened ${formatRelativeTime(account.lastOpenedEpochMs, nowMs)}"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MuseColors.TextSecondary,
                     maxLines = 1,
@@ -104,21 +105,21 @@ fun AccountDetailContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
-        ) { Text(if (account.sessionExpired) "Login ulang" else "Buka akun", style = MaterialTheme.typography.labelLarge) }
+        ) { Text(if (account.sessionExpired) tr("Login ulang", "Sign in again") else tr("Buka akun", "Open account"), style = MaterialTheme.typography.labelLarge) }
 
         Column(modifier = Modifier.padding(top = 12.dp)) {
             SheetAction(
                 Icons.Rounded.Sync,
-                if (isWarm) "Baca ulang sisa token" else "Buka dan baca sisa token",
+                if (isWarm) tr("Baca ulang sisa token", "Refresh tokens left") else tr("Buka dan baca sisa token", "Open and read tokens left"),
                 onSync
             )
-            SheetAction(Icons.Rounded.Hub, "Buka Muse Network", onNetwork)
-            SheetAction(Icons.Rounded.Edit, "Ubah nama, ikon, dan warna", onEdit)
-            SheetAction(Icons.Rounded.PhotoLibrary, "Pilih foto dari galeri", onPickPhoto)
-            if (isWarm) SheetAction(Icons.Rounded.Memory, "Tutup dari memori, login tetap ada", onCloseTab)
+            SheetAction(Icons.Rounded.Hub, tr("Buka Muse Network", "Open Muse Network"), onNetwork)
+            SheetAction(Icons.Rounded.Edit, tr("Ubah nama, ikon, dan warna", "Edit name, icon, and color"), onEdit)
+            SheetAction(Icons.Rounded.PhotoLibrary, tr("Pilih foto dari galeri", "Choose a photo"), onPickPhoto)
+            if (isWarm) SheetAction(Icons.Rounded.Memory, tr("Tutup dari memori, login tetap ada", "Close from memory, stay signed in"), onCloseTab)
             HorizontalDivider(color = MuseColors.BorderSubtle, modifier = Modifier.padding(vertical = 6.dp))
-            SheetAction(Icons.Rounded.RestartAlt, "Keluar dan bersihkan sesi", onReset, MuseColors.StatusDanger)
-            SheetAction(Icons.Rounded.DeleteOutline, "Hapus akun dari HP ini", onDelete, MuseColors.StatusDanger)
+            SheetAction(Icons.Rounded.RestartAlt, tr("Keluar dan bersihkan sesi", "Sign out and clear session"), onReset, MuseColors.StatusDanger)
+            SheetAction(Icons.Rounded.DeleteOutline, tr("Hapus akun dari HP ini", "Delete account from this phone"), onDelete, MuseColors.StatusDanger)
         }
     }
 }
@@ -134,22 +135,22 @@ private fun QuotaPanel(account: MuseAccount, nowMs: Long, modifier: Modifier = M
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (quota == null || left == null) {
-                Text("Token belum terbaca", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
+                Text(tr("Token belum terbaca", "Tokens not read yet"), style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
                 Text(
-                    "Buka akun ini dan login ke muse.ai. Sisa token terbaca otomatis setelah halaman termuat.",
+                    tr("Buka akun ini dan login ke muse.ai. Sisa token terbaca otomatis setelah halaman termuat.", "Open this account and sign in to muse.ai. Tokens are read once the page has loaded."),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MuseColors.TextSecondary
                 )
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (quota.planName.isEmpty()) "Weekly" else "Weekly, paket ${quota.planName}",
+                        if (quota.planName.isEmpty()) "Weekly" else tr("Weekly, paket ${quota.planName}", "Weekly, ${quota.planName} plan"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MuseColors.TextSecondary,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        if (left == 0) "Habis" else "Sisa $left%",
+                        if (left == 0) tr("Habis", "Empty") else tr("Sisa $left%", "$left% left"),
                         style = MaterialTheme.typography.titleMedium,
                         color = MuseColors.TextPrimary
                     )
@@ -157,7 +158,7 @@ private fun QuotaPanel(account: MuseAccount, nowMs: Long, modifier: Modifier = M
                 QuotaBar(left, quotaColor(account.quotaLevel), height = 10.dp)
                 if (quota.weeklyResetText.isNotEmpty()) {
                     Text(
-                        "Reset ${quota.weeklyResetText}",
+                        tr("Reset ${quota.weeklyResetText}", "Resets ${quota.weeklyResetText}"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MuseColors.TextSecondary
                     )
@@ -166,13 +167,13 @@ private fun QuotaPanel(account: MuseAccount, nowMs: Long, modifier: Modifier = M
                 if (extraLeft != null || quota.additionalLeftText.isNotEmpty()) {
                     Row(modifier = Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            if (quota.additionalPermanent) "Tambahan, tidak hangus" else "Tambahan",
+                            if (quota.additionalPermanent) tr("Tambahan, tidak hangus", "Extra, never expires") else tr("Tambahan", "Extra"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MuseColors.TextSecondary,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            quota.additionalLeftText.ifEmpty { "Sisa $extraLeft%" },
+                            quota.additionalLeftText.ifEmpty { tr("Sisa $extraLeft%", "$extraLeft% left") },
                             style = MaterialTheme.typography.titleMedium,
                             color = MuseColors.TextPrimary
                         )
@@ -182,8 +183,8 @@ private fun QuotaPanel(account: MuseAccount, nowMs: Long, modifier: Modifier = M
                 if (quota.syncedAtEpochMs > 0L) {
                     val stale = account.isQuotaStale(nowMs)
                     Text(
-                        "Dibaca ${formatRelativeTime(quota.syncedAtEpochMs, nowMs)}" +
-                            if (stale) ", mungkin sudah berubah" else "",
+                        tr("Dibaca ${formatRelativeTime(quota.syncedAtEpochMs, nowMs)}", "Read ${formatRelativeTime(quota.syncedAtEpochMs, nowMs)}") +
+                            if (stale) tr(", mungkin sudah berubah", ", may have changed") else "",
                         style = MaterialTheme.typography.bodySmall,
                         color = if (stale) MuseColors.StatusWarnText else MuseColors.TextMuted,
                         modifier = Modifier.padding(top = 4.dp)
@@ -229,7 +230,7 @@ fun SwitcherContent(
             .padding(bottom = 12.dp)
     ) {
         Text(
-            "Pindah akun",
+            tr("Pindah akun", "Switch account"),
             style = MaterialTheme.typography.headlineSmall,
             color = MuseColors.TextPrimary,
             modifier = Modifier.padding(start = 24.dp, bottom = 8.dp)
@@ -261,7 +262,7 @@ fun SwitcherContent(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            if (current) "Sedang dibuka" else accountStatusLine(account),
+                            if (current) tr("Sedang dibuka", "Open now") else accountStatusLine(account),
                             style = MaterialTheme.typography.bodySmall,
                             color = MuseColors.TextSecondary,
                             maxLines = 1,
@@ -271,7 +272,7 @@ fun SwitcherContent(
                     UnreadBadge(account.unreadCount)
                     account.weeklyLeft?.takeIf { !account.sessionExpired }?.let { left ->
                         Text(
-                            if (left == 0) "Habis" else "$left%",
+                            if (left == 0) tr("Habis", "Empty") else "$left%",
                             style = MaterialTheme.typography.titleMedium,
                             color = if (account.quotaLevel == QuotaLevel.OK) {
                                 MuseColors.TextPrimary
@@ -284,7 +285,7 @@ fun SwitcherContent(
             }
         }
         HorizontalDivider(color = MuseColors.BorderSubtle, modifier = Modifier.padding(vertical = 8.dp))
-        SheetAction(Icons.Rounded.Groups, "Buka obrolan grup", onOpenGroup)
-        SheetAction(Icons.Rounded.Home, "Ke daftar akun", onHome)
+        SheetAction(Icons.Rounded.Groups, tr("Buka obrolan grup", "Open group chat"), onOpenGroup)
+        SheetAction(Icons.Rounded.Home, tr("Ke daftar akun", "Back to accounts"), onHome)
     }
 }

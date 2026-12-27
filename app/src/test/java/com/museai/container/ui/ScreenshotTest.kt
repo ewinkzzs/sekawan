@@ -48,7 +48,7 @@ class ScreenshotTest {
         warmAccountIds = setOf("1", "3"),
         telemetry = SampleData.telemetry,
         activity = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").zip(listOf(4, 7, 3, 9, 6, 0, 5)) { d, n -> DailyActivityPoint(d, n) },
-        installedVersion = "2.2.0"
+        installedVersion = "2.3.0"
     )
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
@@ -85,12 +85,12 @@ class ScreenshotTest {
     }
 
     @Test fun updateAvailable() = shot("update_available") {
-        val update = UpdateUiState(enabled = true, latestVersion = "2.3.0", notes = "Perbaikan notifikasi", message = "Update v2.3.0 tersedia")
+        val update = UpdateUiState(enabled = true, latestVersion = "2.4.0", notes = "Perbaikan notifikasi", message = "Update v2.4.0 tersedia")
         HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = update), HomeActions(), {})
     }
 
     @Test fun updateIdle() = shot("update_idle") {
-        HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = UpdateUiState(enabled = true, message = "Sudah versi terbaru (v2.2.0)")), HomeActions(), {})
+        HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = UpdateUiState(enabled = true, message = "Sudah versi terbaru (v2.3.0)")), HomeActions(), {})
     }
 
     @Test fun network() = shot("network") {
@@ -124,6 +124,38 @@ class ScreenshotTest {
         }
     }
 
+    private val busyOffice = state.copy(
+        tab = HomeTab.MONITOR,
+        showOffice = true,
+        answeringIds = setOf("2"),
+        accounts = SampleData.accounts.map {
+            if (it.id == "3") it.copy(unreadCount = 0, pendingApprovalsCount = 1, scheduledTasks = listOf("a", "b")) else it
+        }
+    )
+
+    @Test fun office() = shot("office") { HomeScreen(busyOffice, HomeActions(), {}) }
+    @Test fun officeDark() = shot("office_dark", dark = true) { HomeScreen(busyOffice, HomeActions(), {}) }
+    @Test fun officeSwitchedOffIsNotComposed() {
+        rule.setContent { MuseVaultTheme { HomeScreen(busyOffice.copy(officeEnabled = false), HomeActions(), {}) } }
+        rule.onNodeWithText("Kantor").assertDoesNotExist()
+        rule.onNodeWithText("Meja kosong").assertDoesNotExist()
+        rule.onNodeWithText("Terbuka di memori").assertExists()
+    }
+
+    @Test fun lock() = shot("lock") { LockScreen {} }
+
+    private fun english(block: () -> Unit) {
+        com.museai.container.Lang.current = com.museai.container.Language.ENGLISH
+        try { block() } finally { com.museai.container.Lang.current = com.museai.container.Language.INDONESIAN }
+    }
+    private val englishState = state.copy(language = com.museai.container.Language.ENGLISH)
+
+    @Test fun homeEnglish() = english { shot("en_home") { HomeScreen(englishState, HomeActions(), {}) } }
+    @Test fun settingsEnglish() = english { shot("en_settings", dark = true) { HomeScreen(englishState.copy(tab = HomeTab.SETTINGS, themeMode = ThemeMode.DARK), HomeActions(), {}) } }
+    @Test fun officeEnglish() = english { shot("en_office") { HomeScreen(busyOffice.copy(language = com.museai.container.Language.ENGLISH), HomeActions(), {}) } }
+    @Test fun sessionsEnglish() = english { shot("en_sessions") { HomeScreen(englishState.copy(tab = HomeTab.MONITOR), HomeActions(), {}) } }
+    @Test fun networkEnglish() = english { shot("en_network") { HomeScreen(englishState.copy(tab = HomeTab.NETWORK), HomeActions(), {}) } }
+
     @Test fun loadError() = shot("load_error") { LoadErrorPanel {} }
 
     @Test fun group() {
@@ -142,6 +174,25 @@ class ScreenshotTest {
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/shots/group.png")
         assertTouchTargets("group")
+
+        // Typing: the composer must sit right on the keyboard, with no gap for the hidden navigation bar.
+        val density = rule.activity.resources.displayMetrics.density
+        val keyboard = (320 * density).toInt()
+        rule.onNodeWithContentDescription("Pilih akun yang menjawab").performClick()
+        rule.runOnIdle {
+            room.draft = "@studio-a buatkan naskah video 15 detik dari ide tadi, pakai bahasa santai"
+            val insets = androidx.core.view.WindowInsetsCompat.Builder()
+                .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, keyboard))
+                .setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), true).build()
+            val content = rule.activity.findViewById<android.view.ViewGroup>(android.R.id.content).getChildAt(0)
+            androidx.core.view.ViewCompat.dispatchApplyWindowInsets(content, insets)
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/shots/group_typing.png")
+        assertTouchTargets("group_typing")
+        val bottom = rule.onNodeWithContentDescription("Kirim pesan").fetchSemanticsNode().boundsInRoot.bottom
+        val gap = (rule.onRoot().fetchSemanticsNode().size.height - keyboard - bottom) / density
+        assertTrue("gap above keyboard is $gap dp", gap in 0f..24f)
     }
 
     @Test fun oneTapOpensAccountAndMenuOpensDetail() {

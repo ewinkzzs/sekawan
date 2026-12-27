@@ -50,8 +50,8 @@ android {
         applicationId = "com.musemulti.next"
         minSdk = 26
         targetSdk = 34
-        versionCode = 220
-        versionName = "2.2.0"
+        versionCode = 230
+        versionName = "2.3.0"
 
         // "owner/repo" whose GitHub releases feed the in-app updater. Empty hides the updater.
         buildConfigField("String", "UPDATE_REPO", "\"${project.findProperty("updateRepo") ?: ""}\"")

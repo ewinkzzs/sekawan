@@ -32,7 +32,7 @@ class AccountRepository(context: Context) {
                     label = "Muse 1",
                     status = AccountStatus.NEW,
                     accentId = AccentPreset.TEAL.id,
-                    lastOpenedText = "Belum dibuka"
+                    lastOpenedText = tr("Belum dibuka", "Not opened yet")
                 )
             )
             saveAccounts(initial)
@@ -61,7 +61,7 @@ class AccountRepository(context: Context) {
                             accentId = obj.optString("accentId", AccentPreset.ORANGE.id),
                             avatarPath = obj.optString("avatarPath", "").takeIf { it.isNotBlank() && File(it).exists() },
                             avatarIconId = obj.optString("avatarIconId", AvatarIconPreset.INITIALS.id),
-                            lastOpenedText = obj.optString("lastOpenedText", "Belum dibuka"),
+                            lastOpenedText = obj.optString("lastOpenedText", tr("Belum dibuka", "Not opened yet")),
                             targetUrl = obj.optString("targetUrl", MuseAccount.MUSE_BASE_URL),
                             openCount = obj.optInt("openCount", 0),
                             totalSessionSeconds = obj.optLong("totalSessionSeconds", 0L),
@@ -89,6 +89,7 @@ class AccountRepository(context: Context) {
                                         null
                                     },
                                     weeklyResetText = q.optString("weeklyResetText", ""),
+                                    weeklyResetsAtMs = q.optLong("weeklyResetsAtMs", 0L),
                                     additionalUsedPercent = if (q.has("additionalUsedPercent") && !q.isNull("additionalUsedPercent")) {
                                         q.optInt("additionalUsedPercent")
                                     } else {
@@ -156,6 +157,7 @@ class AccountRepository(context: Context) {
                                     put("weeklyUsedPercent", quota.weeklyUsedPercent)
                                 }
                                 put("weeklyResetText", quota.weeklyResetText)
+                                put("weeklyResetsAtMs", quota.weeklyResetsAtMs)
                                 if (quota.additionalUsedPercent != null) {
                                     put("additionalUsedPercent", quota.additionalUsedPercent)
                                 }
@@ -188,7 +190,7 @@ class AccountRepository(context: Context) {
     fun loadRecentDailyActivity(days: Int = 7): List<DailyActivityPoint> {
         val map = loadDailyMap()
         val keyFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        val labelFormat = SimpleDateFormat("EE", Locale("id", "ID"))
+        val labelFormat = SimpleDateFormat("EE", Lang.locale)
         val cal = Calendar.getInstance()
         cal.add(Calendar.DAY_OF_YEAR, -(days - 1))
 
@@ -242,12 +244,12 @@ class AccountRepository(context: Context) {
         "muse_${UUID.randomUUID().toString().replace("-", "").take(12)}"
 
     fun formatOpenedTimestamp(): String {
-        val formatter = SimpleDateFormat("dd MMM, HH:mm", Locale("id", "ID"))
-        return "Dibuka ${formatter.format(Date())}"
+        val formatter = SimpleDateFormat("dd MMM, HH:mm", Lang.locale)
+        return tr("Dibuka", "Opened") + " " + formatter.format(Date())
     }
 
     fun formatSyncTimestamp(): String {
-        val formatter = SimpleDateFormat("dd MMM, HH:mm", Locale("id", "ID"))
+        val formatter = SimpleDateFormat("dd MMM, HH:mm", Lang.locale)
         return formatter.format(Date())
     }
 

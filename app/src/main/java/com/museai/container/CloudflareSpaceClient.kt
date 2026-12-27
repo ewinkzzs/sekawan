@@ -130,8 +130,8 @@ internal class CloudflareSpaceClient(context: Context) {
     }
 
     suspend fun testHealth(config: SpaceConfig): Result<String> = withContext(Dispatchers.IO) {
-        runSafeNetwork("Gagal terhubung ke ruang grup") {
-            require(config.isConfigured) { "Layanan ruang grup belum siap" }
+        runSafeNetwork(tr("Gagal terhubung ke ruang grup", "Could not connect to the group room")) {
+            require(config.isConfigured) { tr("Layanan ruang grup belum siap", "The group room service is not ready") }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
             val endpoint = "${config.normalizedBaseUrl}/api/health?room=$encodedRoom"
             val conn = openConnection(endpoint, "GET", config.token)
@@ -140,13 +140,13 @@ internal class CloudflareSpaceClient(context: Context) {
                 val body = readBody(conn, code)
                 if (code !in 200..299) {
                     val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                    error(err?.takeIf { it.isNotBlank() } ?: "Server merespons HTTP $code")
+                    error(err?.takeIf { it.isNotBlank() } ?: tr("Server merespons HTTP $code", "The server answered HTTP $code"))
                 }
                 val json = JSONObject(body)
                 if (!json.optBoolean("ok", false)) {
-                    error(json.optString("error", "Health check gagal"))
+                    error(json.optString("error", tr("Health check gagal", "Health check failed")))
                 }
-                "Terhubung ke Space (room #${config.normalizedRoom})"
+                tr("Terhubung ke Space (room #${config.normalizedRoom})", "Connected to Space (room #${config.normalizedRoom})")
             } finally {
                 conn.disconnect()
             }
@@ -156,8 +156,8 @@ internal class CloudflareSpaceClient(context: Context) {
     suspend fun fetchMessages(config: SpaceConfig, afterId: Long = 0L): Result<List<SpaceMessage>> =
         withContext(Dispatchers.IO) {
             if (!config.isConfigured) return@withContext runCatching { local(config).fetch(afterId) }
-            runSafeNetwork("Gagal memuat pesan grup", retryOnce = true) {
-                require(config.isConfigured) { "Layanan ruang grup belum siap" }
+            runSafeNetwork(tr("Gagal memuat pesan grup", "Could not load group messages"), retryOnce = true) {
+                require(config.isConfigured) { tr("Layanan ruang grup belum siap", "The group room service is not ready") }
                 val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
                 val endpoint = "${config.normalizedBaseUrl}/api/messages?room=$encodedRoom&after=$afterId&limit=100"
                 val conn = openConnection(endpoint, "GET", config.token)
@@ -166,7 +166,7 @@ internal class CloudflareSpaceClient(context: Context) {
                     val body = readBody(conn, code)
                     if (code !in 200..299) {
                         val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                        error(err?.takeIf { it.isNotBlank() } ?: "Gagal memuat pesan (HTTP $code)")
+                        error(err?.takeIf { it.isNotBlank() } ?: tr("Gagal memuat pesan (HTTP $code)", "Could not load messages (HTTP $code)"))
                     }
                     val json = JSONObject(body)
                     val arr = json.optJSONArray("messages") ?: JSONArray()
@@ -190,8 +190,8 @@ internal class CloudflareSpaceClient(context: Context) {
         role: String = "user"
     ): Result<SpaceMessage> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) return@withContext runCatching { local(config).post(sender, text, mentions, role) }
-        runSafeNetwork("Gagal mengirim pesan ke grup", retryOnce = true) {
-            require(config.isConfigured) { "Layanan ruang grup belum siap" }
+        runSafeNetwork(tr("Gagal mengirim pesan ke grup", "Could not send the message to the group"), retryOnce = true) {
+            require(config.isConfigured) { tr("Layanan ruang grup belum siap", "The group room service is not ready") }
             val endpoint = "${config.normalizedBaseUrl}/api/messages"
             val conn = openConnection(endpoint, "POST", config.token).apply {
                 doOutput = true
@@ -212,7 +212,7 @@ internal class CloudflareSpaceClient(context: Context) {
                 val body = readBody(conn, code)
                 if (code !in 200..299) {
                     val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                    error(err?.takeIf { it.isNotBlank() } ?: "Gagal mengirim pesan (HTTP $code)")
+                    error(err?.takeIf { it.isNotBlank() } ?: tr("Gagal mengirim pesan (HTTP $code)", "Could not send the message (HTTP $code)"))
                 }
                 val msgObj = JSONObject(body).getJSONObject("message")
                 parseMessage(msgObj)
@@ -224,8 +224,8 @@ internal class CloudflareSpaceClient(context: Context) {
 
     suspend fun deleteMessage(config: SpaceConfig, messageId: Long): Result<Unit> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) return@withContext runCatching { local(config).delete(messageId) }
-        runSafeNetwork("Gagal menghapus pesan") {
-            require(config.isConfigured) { "Layanan ruang grup belum siap" }
+        runSafeNetwork(tr("Gagal menghapus pesan", "Could not delete the message")) {
+            require(config.isConfigured) { tr("Layanan ruang grup belum siap", "The group room service is not ready") }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
             val endpoint = "${config.normalizedBaseUrl}/api/messages?room=$encodedRoom&id=$messageId"
             val conn = openConnection(endpoint, "DELETE", config.token)
@@ -234,7 +234,7 @@ internal class CloudflareSpaceClient(context: Context) {
                 if (code !in 200..299) {
                     val body = readBody(conn, code)
                     val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                    error(err?.takeIf { it.isNotBlank() } ?: "Gagal menghapus pesan (HTTP $code)")
+                    error(err?.takeIf { it.isNotBlank() } ?: tr("Gagal menghapus pesan (HTTP $code)", "Could not delete the message (HTTP $code)"))
                 }
             } finally {
                 conn.disconnect()
@@ -244,8 +244,8 @@ internal class CloudflareSpaceClient(context: Context) {
 
     suspend fun clearRoom(config: SpaceConfig): Result<Unit> = withContext(Dispatchers.IO) {
         if (!config.isConfigured) return@withContext runCatching { local(config).clear() }
-        runSafeNetwork("Gagal membersihkan ruang grup") {
-            require(config.isConfigured) { "Layanan ruang grup belum siap" }
+        runSafeNetwork(tr("Gagal membersihkan ruang grup", "Could not clear the group room")) {
+            require(config.isConfigured) { tr("Layanan ruang grup belum siap", "The group room service is not ready") }
             val encodedRoom = URLEncoder.encode(config.normalizedRoom, "UTF-8")
             val endpoint = "${config.normalizedBaseUrl}/api/messages?room=$encodedRoom"
             val conn = openConnection(endpoint, "DELETE", config.token)
@@ -254,7 +254,7 @@ internal class CloudflareSpaceClient(context: Context) {
                 if (code !in 200..299) {
                     val body = readBody(conn, code)
                     val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                    error(err?.takeIf { it.isNotBlank() } ?: "Gagal membersihkan room (HTTP $code)")
+                    error(err?.takeIf { it.isNotBlank() } ?: tr("Gagal membersihkan room (HTTP $code)", "Could not clear the room (HTTP $code)"))
                 }
             } finally {
                 conn.disconnect()
@@ -267,8 +267,8 @@ internal class CloudflareSpaceClient(context: Context) {
         audioBase64: String,
         language: String = "id"
     ): Result<String> = withContext(Dispatchers.IO) {
-        runSafeNetwork("Gagal mengubah suara menjadi teks", retryOnce = true) {
-            require(config.isConfigured) { "Layanan ruang grup belum siap" }
+        runSafeNetwork(tr("Gagal mengubah suara menjadi teks", "Could not turn the recording into text"), retryOnce = true) {
+            require(config.isConfigured) { tr("Layanan ruang grup belum siap", "The group room service is not ready") }
             val endpoint = "${config.normalizedBaseUrl}/api/transcribe"
             val conn = openConnection(endpoint, "POST", config.token).apply {
                 connectTimeout = 12_000
@@ -288,11 +288,11 @@ internal class CloudflareSpaceClient(context: Context) {
                 val body = readBody(conn, code)
                 if (code !in 200..299) {
                     val err = runCatching { JSONObject(body).optString("error") }.getOrNull()
-                    error(err?.takeIf { it.isNotBlank() } ?: "Transkrip gagal (HTTP $code)")
+                    error(err?.takeIf { it.isNotBlank() } ?: tr("Transkrip gagal (HTTP $code)", "Transcription failed (HTTP $code)"))
                 }
                 val json = JSONObject(body)
                 if (!json.optBoolean("ok", false)) {
-                    error(json.optString("error", "Gagal mengubah suara menjadi teks"))
+                    error(json.optString("error", tr("Gagal mengubah suara menjadi teks", "Could not turn the recording into text")))
                 }
                 json.optString("text", "").trim()
             } finally {
@@ -327,13 +327,13 @@ internal class CloudflareSpaceClient(context: Context) {
         if (err == null) return fallback
         return when (err) {
             is UnknownHostException ->
-                "Koneksi ruang grup terputus atau DNS operator sedang gangguan. Coba ganti jaringan atau aktifkan DNS Pribadi (dns.google)."
+                tr("Koneksi ruang grup terputus atau DNS operator sedang gangguan. Coba ganti jaringan atau aktifkan DNS Pribadi (dns.google).", "The group room connection dropped or your carrier's DNS is failing. Switch networks or turn on Private DNS (dns.google).")
             is SocketTimeoutException ->
-                "Koneksi ke server grup terlalu lama (timeout). Periksa internet lalu coba lagi."
+                tr("Koneksi ke server grup terlalu lama (timeout). Periksa internet lalu coba lagi.", "The group server took too long to answer. Check your internet and try again.")
             is ConnectException, is SSLException ->
-                "Tidak dapat terhubung ke server grup. Periksa koneksi internet Anda."
+                tr("Tidak dapat terhubung ke server grup. Periksa koneksi internet Anda.", "Could not reach the group server. Check your internet connection.")
             is IOException ->
-                "Gangguan jaringan saat menghubungi server grup. Coba lagi sebentar."
+                tr("Gangguan jaringan saat menghubungi server grup. Coba lagi sebentar.", "Network trouble while contacting the group server. Try again shortly.")
             else -> {
                 val raw = err.localizedMessage?.trim().orEmpty()
                 if (raw.isEmpty()) return fallback
@@ -345,7 +345,7 @@ internal class CloudflareSpaceClient(context: Context) {
     private fun sanitizeMessage(raw: String, fallback: String): String {
         val lower = raw.lowercase()
         if (lower.contains("unable to resolve host") || lower.contains("no address associated")) {
-            return "Koneksi ruang grup terputus atau DNS operator sedang gangguan. Coba ganti jaringan atau aktifkan DNS Pribadi (dns.google)."
+            return tr("Koneksi ruang grup terputus atau DNS operator sedang gangguan. Coba ganti jaringan atau aktifkan DNS Pribadi (dns.google).", "The group room connection dropped or your carrier's DNS is failing. Switch networks or turn on Private DNS (dns.google).")
         }
         val stripped = raw
             .replace(URL_REDACT_REGEX, "[server]")

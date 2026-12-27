@@ -1,6 +1,6 @@
 package com.museai.container.ui
 
-import androidx.compose.foundation.BorderStroke
+import com.museai.container.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,9 +59,8 @@ fun PageTitle(title: String, action: @Composable () -> Unit = {}) {
 @Composable
 fun SectionCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MuseColors.SurfaceWhite,
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
         modifier = modifier.fillMaxWidth()
     ) { content() }
 }
@@ -77,6 +76,48 @@ fun SessionsPage(
     onOpenAccount: (MuseAccount) -> Unit,
     onCloseWarmTab: (MuseAccount) -> Unit,
     onCloseAllWarmTabs: () -> Unit,
+    officeEnabled: Boolean,
+    showOffice: Boolean,
+    answeringIds: Set<String>,
+    onShowOffice: (Boolean) -> Unit,
+    onAddAccount: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val inOffice = officeEnabled && showOffice
+    Column(modifier = modifier.fillMaxSize()) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+            PageTitle(tr("Sesi", "Sessions")) {
+                if (!inOffice) HeaderIconButton(Icons.Rounded.Refresh, tr("Periksa ulang", "Check again"), onRefresh, container = MuseColors.SurfaceWhite)
+            }
+        }
+        if (officeEnabled) {
+            SegmentedPicker(
+                options = listOf(false, true),
+                selected = showOffice,
+                label = { if (it) tr("Kantor", "Office") else tr("Daftar", "List") },
+                onChange = onShowOffice,
+                track = if (MuseColors.isDark) MuseColors.SurfaceWhite else MuseColors.SurfaceMuted,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            )
+        }
+        if (inOffice) {
+            OfficeView(accounts, answeringIds, onOpenAccount, onAddAccount)
+        } else {
+            SessionList(accounts, telemetry, activity, warmAccountIds, maxWarm, onOpenAccount, onCloseWarmTab, onCloseAllWarmTabs)
+        }
+    }
+}
+
+@Composable
+private fun SessionList(
+    accounts: List<MuseAccount>,
+    telemetry: HomeTelemetry,
+    activity: List<DailyActivityPoint>,
+    warmAccountIds: Set<String>,
+    maxWarm: Int,
+    onOpenAccount: (MuseAccount) -> Unit,
+    onCloseWarmTab: (MuseAccount) -> Unit,
+    onCloseAllWarmTabs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val warm = remember(accounts, warmAccountIds) { accounts.filter { it.id in warmAccountIds } }
@@ -86,15 +127,12 @@ fun SessionsPage(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "title") {
-            PageTitle("Sesi") { HeaderIconButton(Icons.Rounded.Refresh, "Periksa ulang", onRefresh) }
-        }
         item(key = "connection") {
             val (label, color) = when {
-                telemetry.isProbing -> "Memeriksa muse.ai" to MuseColors.TextMuted
-                telemetry.museOnline == true -> "muse.ai terhubung" to MuseColors.StatusLive
-                telemetry.museOnline == false -> "muse.ai tidak terjangkau" to MuseColors.StatusDanger
-                else -> "Koneksi belum diperiksa" to MuseColors.TextMuted
+                telemetry.isProbing -> tr("Memeriksa muse.ai", "Checking muse.ai") to MuseColors.TextMuted
+                telemetry.museOnline == true -> tr("muse.ai terhubung", "muse.ai is connected") to MuseColors.StatusLive
+                telemetry.museOnline == false -> tr("muse.ai tidak terjangkau", "muse.ai is unreachable") to MuseColors.StatusDanger
+                else -> tr("Koneksi belum diperiksa", "Connection not checked yet") to MuseColors.TextMuted
             }
             SectionCard {
                 Row(
@@ -132,22 +170,22 @@ fun SessionsPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Terbuka di memori", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
+                            Text(tr("Terbuka di memori", "Open in memory"), style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
                             Text(
-                                "${warm.size} dari maksimal $maxWarm untuk HP ini",
+                                tr("${warm.size} dari maksimal $maxWarm untuk HP ini", "${warm.size} of up to $maxWarm on this phone"),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MuseColors.TextSecondary
                             )
                         }
                         if (warm.isNotEmpty()) {
                             TextButton(onClick = onCloseAllWarmTabs) {
-                                Text("Tutup semua", color = MuseColors.StatusDanger)
+                                Text(tr("Tutup semua", "Close all"), color = MuseColors.StatusDanger)
                             }
                         }
                     }
                     if (warm.isEmpty()) {
                         Text(
-                            "Akun yang dibuka tetap siap di sini, jadi pindah akun tidak perlu memuat ulang.",
+                            tr("Akun yang dibuka tetap siap di sini, jadi pindah akun tidak perlu memuat ulang.", "Opened accounts stay ready here, so switching does not reload them."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MuseColors.TextSecondary,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
@@ -172,14 +210,14 @@ fun SessionsPage(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        "Dipakai ${formatCompactDuration(account.totalSessionSeconds)} total",
+                                        tr("Dipakai ${formatCompactDuration(account.totalSessionSeconds)} total", "Used for ${formatCompactDuration(account.totalSessionSeconds)} in total"),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MuseColors.TextSecondary
                                     )
                                 }
                                 UnreadBadge(account.unreadCount)
                                 TextButton(onClick = { onCloseWarmTab(account) }) {
-                                    Text("Tutup", color = MuseColors.TextSecondary)
+                                    Text(tr("Tutup", "Close"), color = MuseColors.TextSecondary)
                                 }
                             }
                         }
@@ -192,7 +230,7 @@ fun SessionsPage(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row {
                         Text(
-                            "RAM HP terpakai",
+                            tr("RAM HP terpakai", "Phone RAM in use"),
                             style = MaterialTheme.typography.titleMedium,
                             color = MuseColors.TextPrimary,
                             modifier = Modifier.weight(1f)
@@ -209,7 +247,7 @@ fun SessionsPage(
                         height = 8.dp
                     )
                     Text(
-                        "Data semua akun memakai ${formatBytes(telemetry.profileStorageBytes)} penyimpanan",
+                        tr("Data semua akun memakai ${formatBytes(telemetry.profileStorageBytes)} penyimpanan", "All account data uses ${formatBytes(telemetry.profileStorageBytes)} of storage"),
                         style = MaterialTheme.typography.bodySmall,
                         color = MuseColors.TextSecondary
                     )
@@ -227,7 +265,7 @@ private fun ActivityCard(activity: List<DailyActivityPoint>) {
     val max = activity.maxOf { it.count }.coerceAtLeast(1)
     SectionCard {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Akun dibuka, 7 hari terakhir", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
+            Text(tr("Akun dibuka, 7 hari terakhir", "Accounts opened, last 7 days"), style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -240,7 +278,7 @@ private fun ActivityCard(activity: List<DailyActivityPoint>) {
                             .weight(1f)
                             .fillMaxHeight()
                             .semantics(mergeDescendants = true) {
-                                contentDescription = "${point.dayLabel}, ${point.count} kali"
+                                contentDescription = tr("${point.dayLabel}, ${point.count} kali", "${point.dayLabel}, ${point.count} times")
                             },
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {

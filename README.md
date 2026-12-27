@@ -14,9 +14,9 @@ Pasang pembaruan di atas versi lama. Mencopot aplikasi menghapus semua login.
 
 ## Tampilan
 
-| Akun | Mode gelap | Sesi | Pindah akun |
+| Akun | Mode gelap | Grup | Kantor virtual |
 | :---: | :---: | :---: | :---: |
-| ![Akun](docs/home_light.png) | ![Gelap](docs/home_dark.png) | ![Sesi](docs/sessions.png) | ![Pindah akun](docs/workspace_dark.png) |
+| ![Akun](docs/home_light.png) | ![Gelap](docs/home_dark.png) | ![Grup](docs/group.png) | ![Kantor virtual](docs/office.png) |
 
 Gambar dirender oleh tes dengan data contoh.
 
@@ -25,14 +25,17 @@ Gambar dirender oleh tes dengan data contoh.
 | Aksi | Cara |
 | :--- | :--- |
 | Buka akun | Ketuk barisnya |
-| Pakai akun dengan token terbanyak | Tombol **Buka** di kartu hijau |
+| Pakai akun dengan token terbanyak | Tombol **Buka** di kartu paling atas |
 | Lihat token, ganti nama, foto, hapus | Ketuk **⋮** atau tekan lama barisnya |
 | Pindah akun saat chat | Ketuk nama akun di bar atas |
 | Hemat RAM tanpa logout | Tab **Sesi**, lalu **Tutup** |
 | Tanya beberapa akun sekaligus | Tab **Grup**, ketik `@` |
 | Buka Muse Network sebuah akun | Tab **Network**, ketuk akunnya |
 | Terima undangan Muse Network | Salin tautannya, lalu tab **Network**, **Tempel undangan**. Bisa juga bagikan tautannya ke Sekawan |
-| Atur notifikasi atau tema | Tab **Setelan** |
+| Lihat akun bekerja di mejanya | Tab **Sesi**, **Kantor**. Bisa dimatikan di **Setelan** |
+| Balas, salin, atau hapus pesan grup | Ketuk pesannya |
+| Ganti bahasa, tema, atau notifikasi | Tab **Setelan** |
+| Kunci dengan sidik jari atau PIN HP | Tab **Setelan**, **Kunci sidik jari** |
 
 ## Pemasangan
 
@@ -46,6 +49,8 @@ muse.ai hanya bisa mengirim push ke aplikasi resmi Meta, jadi aplikasi ini meman
 - Akun lain yang sudah login dicek bergiliran tiap 15 menit.
 - Selama memantau, Android menampilkan notifikasi tetap "Memantau balasan Muse".
 - Percakapan yang baru pertama kali dilihat hanya dicatat, tidak diumumkan.
+
+Akun yang token weekly-nya habis diberi satu alarm pada waktu reset yang dibaca dari muse.ai. Android boleh menundanya beberapa menit. Kalau muse.ai tidak menyebut waktunya, kabar muncul saat token terbaca lagi.
 
 Kalau notifikasi telat, buka **Setelan**, **Izinkan jalan di latar**. Pembaca balasan bergantung pada struktur halaman muse.ai dan bisa perlu diperbarui kalau Meta mengubahnya.
 
@@ -74,4 +79,4 @@ Tombol pembaruan membaca rilis dari `updateRepo` di `gradle.properties`. Kalau k
 
 ## Lisensi
 
-MIT, lihat [LICENSE](LICENSE).
+MIT, lihat [LICENSE](LICENSE). Font Plus Jakarta Sans memakai [SIL Open Font License 1.1](app/src/main/assets/licenses/PlusJakartaSans-OFL.txt).

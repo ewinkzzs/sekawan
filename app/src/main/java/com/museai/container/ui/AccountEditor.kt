@@ -1,5 +1,6 @@
 package com.museai.container.ui
 
+import com.museai.container.tr
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -75,12 +76,12 @@ fun AccountEditorContent(
             value = label,
             onValueChange = { if (it.length <= MAX_LABEL_LENGTH) label = it },
             singleLine = true,
-            label = { Text("Nama akun") },
+            label = { Text(tr("Nama akun", "Account name")) },
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth()
         )
 
-        Text("Warna", style = MaterialTheme.typography.titleSmall, color = MuseColors.TextSecondary)
+        Text(tr("Warna", "Color"), style = MaterialTheme.typography.titleSmall, color = MuseColors.TextSecondary)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             AccentPreset.entries.forEach { preset ->
                 Choice(preset.label, preset == accent, { accent = preset }) {
@@ -98,7 +99,7 @@ fun AccountEditorContent(
         }
 
         Text(
-            if (keepPhoto) "Ikon, menggantikan foto" else "Ikon",
+            if (keepPhoto) tr("Ikon, menggantikan foto", "Icon, replaces the photo") else tr("Ikon", "Icon"),
             style = MaterialTheme.typography.titleSmall,
             color = MuseColors.TextSecondary
         )

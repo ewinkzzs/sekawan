@@ -29,8 +29,10 @@ internal object ReplyNotifier {
     const val CHANNEL_REPLIES = "muse_replies"
     const val CHANNEL_APPROVALS = "muse_approvals"
     const val CHANNEL_WATCH = "muse_watch"
+    const val CHANNEL_RESETS = "muse_token_resets"
     private const val TAG_REPLY = "reply"
     private const val TAG_APPROVAL = "approval"
+    private const val TAG_RESET = "reset"
 
     fun canNotify(context: Context): Boolean {
         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -43,9 +45,10 @@ internal object ReplyNotifier {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannels(
             listOf(
-                NotificationChannel(CHANNEL_REPLIES, "Balasan Muse", NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel(CHANNEL_APPROVALS, "Butuh persetujuan", NotificationManager.IMPORTANCE_HIGH),
-                NotificationChannel(CHANNEL_WATCH, "Pemantauan aktif", NotificationManager.IMPORTANCE_MIN).apply {
+                NotificationChannel(CHANNEL_REPLIES, tr("Balasan Muse", "Muse replies"), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CHANNEL_APPROVALS, tr("Butuh persetujuan", "Needs approval"), NotificationManager.IMPORTANCE_HIGH),
+                NotificationChannel(CHANNEL_RESETS, tr("Token sudah reset", "Tokens reset"), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_WATCH, tr("Pemantauan aktif", "Monitoring"), NotificationManager.IMPORTANCE_MIN).apply {
                     setShowBadge(false)
                 }
             )
@@ -53,23 +56,32 @@ internal object ReplyNotifier {
     }
 
     fun reply(context: Context, account: MuseAccount, preview: String) =
-        post(context, TAG_REPLY, CHANNEL_REPLIES, account, preview.trim().ifEmpty { "Ada balasan baru" })
+        post(context, TAG_REPLY, CHANNEL_REPLIES, account, preview.trim().ifEmpty { tr("Ada balasan baru", "New reply") })
 
     fun approval(context: Context, account: MuseAccount, count: Int) {
-        if (count > 0) post(context, TAG_APPROVAL, CHANNEL_APPROVALS, account, "$count hal menunggu persetujuanmu")
+        if (count > 0) post(context, TAG_APPROVAL, CHANNEL_APPROVALS, account, tr("$count hal menunggu persetujuanmu", "$count waiting for your approval"))
     }
+
+    fun tokensReset(context: Context, account: MuseAccount) = post(
+        context,
+        TAG_RESET,
+        CHANNEL_RESETS,
+        account,
+        tr("Waktu reset token sudah lewat. Akun ini bisa dipakai lagi.", "The token reset time has passed. This account is ready again.")
+    )
 
     fun clear(context: Context, accountId: String) {
         val manager = NotificationManagerCompat.from(context)
         manager.cancel(TAG_REPLY, accountId.hashCode())
         manager.cancel(TAG_APPROVAL, accountId.hashCode())
+        manager.cancel(TAG_RESET, accountId.hashCode())
     }
 
     fun watching(context: Context): Notification {
         ensureChannels(context)
         return NotificationCompat.Builder(context, CHANNEL_WATCH)
             .setSmallIcon(R.drawable.ic_notif_muse)
-            .setContentTitle("Memantau balasan Muse")
+            .setContentTitle(tr("Memantau balasan Muse", "Watching for Muse replies"))
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setOngoing(true)
             .setContentIntent(openIntent(context, null))

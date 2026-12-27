@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import com.museai.container.ui.MuseAccount
+import com.museai.container.ui.MuseUsageQuota
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -118,6 +119,72 @@ class NotificationTest {
             java.io.File("build/shots").mkdirs()
             java.io.File("build/shots/$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             assertTrue(name, android.graphics.Color.alpha(bitmap.getPixel(60, 60)) > 0)
+        }
+    }
+
+    private val alarms get() = shadowOf(app.getSystemService(android.app.AlarmManager::class.java))
+    private fun empty(resetsAt: Long) =
+        account.copy(usageQuota = MuseUsageQuota(weeklyUsedPercent = 100, weeklyResetsAtMs = resetsAt, syncedAtEpochMs = 1L))
+
+    @Test fun tokenResetIsAnnouncedOnceAndOnlyWhenDue() {
+        val now = 10L * 86_400_000L
+        val soon = listOf(empty(now + 3_600_000L))
+        TokenReset.sync(app, soon, now)
+        assertEquals("not yet", 0, shadow.size())
+        assertEquals(now + 3_660_000L, alarms.nextScheduledAlarm!!.triggerAtMs)
+
+        val later = now + 3_700_000L
+        TokenReset.sync(app, soon, later)
+        assertNotNull(shadow.getNotification("reset", "acc-1".hashCode()))
+        ReplyNotifier.clear(app, "acc-1")
+        TokenReset.sync(app, soon, later + 1)
+        assertEquals("never twice", 0, shadow.size())
+
+        TokenReset.sync(app, listOf(empty(now - 3 * 86_400_000L)), now)
+        assertEquals("old resets are not news", 0, shadow.size())
+        TokenReset.sync(app, listOf(empty(now).copy(usageQuota = MuseUsageQuota(weeklyUsedPercent = 50, weeklyResetsAtMs = now - 1))), now + 120_000L)
+        assertEquals("only accounts that ran out", 0, shadow.size())
+    }
+
+    @Test fun tokenResetSwitchedOffStaysQuiet() {
+        AppPrefs.of(app).edit().putBoolean(AppPrefs.RESET_ALERTS, false).commit()
+        TokenReset.sync(app, listOf(empty(1_000L)), 100_000L)
+        TokenReset.sync(app, listOf(empty(900_000L)), 100_000L)
+        assertEquals(0, shadow.size())
+        assertNull(alarms.nextScheduledAlarm)
+    }
+
+    @Test fun lockHidesAccountsAndReturnsAfterAWhile() {
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(true)
+        AppPrefs.of(app).edit().putBoolean(AppPrefs.APP_LOCK, true).commit()
+        val owner = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java)
+        val lock = AppLock(owner.get())
+        assertTrue("locked from a cold start", lock.isLocked)
+
+        // Without any screen lock left on the phone there is nothing to check against.
+        shadowOf(app.getSystemService(android.app.KeyguardManager::class.java)).setIsDeviceSecure(false)
+        lock.unlock()
+        assertFalse(lock.isLocked)
+        lock.onStop()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(10))
+        lock.onStart()
+        assertFalse("a quick trip to another app", lock.isLocked)
+        lock.onStop()
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(31))
+        lock.onStart()
+        assertTrue(lock.isLocked)
+    }
+
+    @Test fun languageIsRemembered() {
+        try {
+            Lang.set(app, Language.ENGLISH)
+            Lang.current = Language.INDONESIAN
+            Lang.load(app)
+            assertEquals("Accounts", tr("Akun", "Accounts"))
+            ReplyNotifier.ensureChannels(app)
+            assertEquals("Muse replies", app.getSystemService(NotificationManager::class.java).getNotificationChannel(ReplyNotifier.CHANNEL_REPLIES).name)
+        } finally {
+            Lang.set(app, Language.INDONESIAN)
         }
     }
 

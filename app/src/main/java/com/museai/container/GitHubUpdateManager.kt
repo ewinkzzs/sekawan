@@ -76,7 +76,7 @@ object GitHubUpdateManager {
                     return@withContext UpdateCheckResult.UpToDate(currentVersion)
                 }
                 if (code !in 200..299) {
-                    return@withContext UpdateCheckResult.Error("GitHub merespons HTTP $code")
+                    return@withContext UpdateCheckResult.Error(tr("GitHub merespons HTTP $code", "GitHub answered HTTP $code"))
                 }
 
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -109,7 +109,7 @@ object GitHubUpdateManager {
                 }
 
                 if (apkUrl.isEmpty()) {
-                    return@withContext UpdateCheckResult.Error("Rilis $tag belum memiliki file APK")
+                    return@withContext UpdateCheckResult.Error(tr("Rilis $tag belum memiliki file APK", "Release $tag has no APK file yet"))
                 }
 
                 val title = json.optString("name", "").trim().ifEmpty { "Sekawan $tag" }
@@ -132,7 +132,7 @@ object GitHubUpdateManager {
                 conn.disconnect()
             }
         }.getOrElse { err ->
-            UpdateCheckResult.Error(err.localizedMessage ?: "Gagal terhubung ke GitHub")
+            UpdateCheckResult.Error(err.localizedMessage ?: tr("Gagal terhubung ke GitHub", "Could not connect to GitHub"))
         }
     }
 
@@ -161,7 +161,7 @@ object GitHubUpdateManager {
                 if (code in 300..399 && redirects < 5) {
                     val location = conn.getHeaderField("Location")
                     conn.disconnect()
-                    if (location.isNullOrBlank() || !location.startsWith("https://")) error("Redirect unduhan tidak valid")
+                    if (location.isNullOrBlank() || !location.startsWith("https://")) error(tr("Redirect unduhan tidak valid", "Invalid download redirect"))
                     currentUrl = location
                     redirects++
                 } else {
@@ -171,7 +171,7 @@ object GitHubUpdateManager {
 
             try {
                 if (conn.responseCode !in 200..299) {
-                    error("Gagal mengunduh APK (HTTP ${conn.responseCode})")
+                    error(tr("Gagal mengunduh APK (HTTP ${conn.responseCode})", "Could not download the APK (HTTP ${conn.responseCode})"))
                 }
                 val totalBytes = conn.contentLengthLong.takeIf { it > 0L } ?: info.apkSizeBytes
                 var downloaded = 0L
@@ -200,7 +200,7 @@ object GitHubUpdateManager {
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
                 if (info.apkSha256.isNotEmpty() && actual != info.apkSha256) {
                     outFile.delete()
-                    error("File unduhan rusak atau berubah, pemasangan dibatalkan")
+                    error(tr("File unduhan rusak atau berubah, pemasangan dibatalkan", "The downloaded file is damaged or was changed. Installation cancelled"))
                 }
                 withContext(Dispatchers.Main) { onProgress(100) }
                 outFile
@@ -214,7 +214,7 @@ object GitHubUpdateManager {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(
                 context,
-                "Aktifkan 'Izinkan dari sumber ini' untuk Sekawan, lalu tekan Pasang lagi.",
+                tr("Aktifkan 'Izinkan dari sumber ini' untuk Sekawan, lalu tekan Pasang lagi.", "Turn on 'Allow from this source' for Sekawan, then press Install again."),
                 Toast.LENGTH_LONG
             ).show()
             val settingsIntent = Intent(
@@ -238,7 +238,7 @@ object GitHubUpdateManager {
             context.startActivity(installIntent)
             true
         }.onFailure {
-            Toast.makeText(context, "Tidak dapat membuka installer Android", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, tr("Tidak dapat membuka installer Android", "Could not open the Android installer"), Toast.LENGTH_SHORT).show()
         }.isSuccess
     }
 

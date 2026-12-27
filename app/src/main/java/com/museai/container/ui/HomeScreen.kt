@@ -1,11 +1,16 @@
 package com.museai.container.ui
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forum
@@ -23,12 +28,19 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.museai.container.Language
+import com.museai.container.tr
 
 data class HomeState(
     val accounts: List<MuseAccount>,
@@ -43,7 +55,13 @@ data class HomeState(
     val notifications: NotificationState = NotificationState(),
     val installedVersion: String = "",
     val groupIsLocal: Boolean = true,
-    val update: UpdateUiState = UpdateUiState()
+    val update: UpdateUiState = UpdateUiState(),
+    val language: Language = Language.INDONESIAN,
+    val appLock: Boolean = false,
+    val resetAlerts: Boolean = true,
+    val officeEnabled: Boolean = true,
+    val showOffice: Boolean = false,
+    val answeringIds: Set<String> = emptySet()
 )
 
 /** Everything the home screens can ask the activity to do. */
@@ -69,7 +87,12 @@ class HomeActions(
     val openNetwork: (MuseAccount) -> Unit = {},
     val pasteInvite: () -> Unit = {},
     val checkUpdate: () -> Unit = {},
-    val installUpdate: () -> Unit = {}
+    val installUpdate: () -> Unit = {},
+    val changeLanguage: (Language) -> Unit = {},
+    val changeAppLock: (Boolean) -> Unit = {},
+    val changeResetAlerts: (Boolean) -> Unit = {},
+    val changeOffice: (Boolean) -> Unit = {},
+    val showOffice: (Boolean) -> Unit = {}
 )
 
 private enum class AccountDialog { DETAIL, EDIT, RESET, DELETE }
@@ -90,8 +113,24 @@ fun HomeScreen(
             .fillMaxSize()
             .background(MuseColors.CanvasBg)
     ) {
-        Box(modifier = Modifier.weight(1f)) {
-            Crossfade(targetState = state.tab, animationSpec = tween(140), label = "tab") { tab ->
+        val density = LocalDensity.current
+        var barHeight by remember { mutableIntStateOf(0) }
+        // Keeps each page's scroll position while another one is shown.
+        val pages = rememberSaveableStateHolder()
+        AnimatedContent(
+            targetState = state.tab,
+            transitionSpec = {
+                val side = if (targetState > initialState) 1 else -1
+                (fadeIn(tween(160)) + slideInHorizontally(tween(200)) { side * it / 12 }) togetherWith
+                    fadeOut(tween(80)) using null
+            },
+            label = "tab",
+            // The bar below already covers this much of the keyboard's height.
+            modifier = Modifier
+                .weight(1f)
+                .consumeWindowInsets(PaddingValues(bottom = with(density) { barHeight.toDp() }))
+        ) { tab ->
+            pages.SaveableStateProvider(tab) {
                 when (tab) {
                     HomeTab.ACCOUNTS -> AccountsPage(
                         accounts = state.accounts,
@@ -115,6 +154,11 @@ fun HomeScreen(
                         onAddAccount = actions.addAccount
                     )
                     HomeTab.MONITOR -> SessionsPage(
+                        officeEnabled = state.officeEnabled,
+                        showOffice = state.showOffice,
+                        answeringIds = state.answeringIds,
+                        onShowOffice = actions.showOffice,
+                        onAddAccount = actions.addAccount,
                         accounts = state.accounts,
                         telemetry = state.telemetry,
                         activity = state.activity,
@@ -125,25 +169,11 @@ fun HomeScreen(
                         onCloseWarmTab = actions.closeTab,
                         onCloseAllWarmTabs = actions.closeAllTabs
                     )
-                    HomeTab.SETTINGS -> SettingsPage(
-                        themeMode = state.themeMode,
-                        backgroundMonitor = state.backgroundMonitor,
-                        notifications = state.notifications,
-                        installedVersion = state.installedVersion,
-                        groupIsLocal = state.groupIsLocal,
-                        update = state.update,
-                        onThemeChange = actions.changeTheme,
-                        onBackgroundMonitorChange = actions.changeBackgroundMonitor,
-                        onAllowNotifications = actions.allowNotifications,
-                        onAllowBackground = actions.allowBackground,
-                        onTestNotification = actions.testNotification,
-                        onCheckUpdate = actions.checkUpdate,
-                        onInstallUpdate = actions.installUpdate
-                    )
+                    HomeTab.SETTINGS -> SettingsPage(state, actions)
                 }
             }
         }
-        MuseNavigationBar(state, actions.selectTab)
+        Box(Modifier.onSizeChanged { barHeight = it.height }) { MuseNavigationBar(state, actions.selectTab) }
     }
 
     val target = state.accounts.firstOrNull { it.id == targetId } ?: return
@@ -163,22 +193,22 @@ fun HomeScreen(
             )
         }
         AccountDialog.EDIT -> MuseSheet(close) {
-            AccountEditorContent("Ubah akun", "Simpan", target) { label, accent, icon, clearPhoto ->
+            AccountEditorContent(tr("Ubah akun", "Edit account"), tr("Simpan", "Save"), target) { label, accent, icon, clearPhoto ->
                 close()
                 actions.editAccount(target, label, accent, icon, clearPhoto)
             }
         }
         AccountDialog.RESET -> ConfirmDialog(
-            title = "Keluar dari ${target.label}?",
-            message = "Login dan data muse.ai akun ini di HP dibersihkan. Kamu perlu login lagi untuk memakainya.",
-            confirmLabel = "Keluar",
+            title = tr("Keluar dari ${target.label}?", "Sign out of ${target.label}?"),
+            message = tr("Login dan data muse.ai akun ini di HP dibersihkan. Kamu perlu login lagi untuk memakainya.", "This account's sign-in and muse.ai data on this phone are cleared. You will need to sign in again to use it."),
+            confirmLabel = tr("Keluar", "Sign out"),
             onDismiss = close,
             onConfirm = { close(); actions.resetSession(target) }
         )
         AccountDialog.DELETE -> ConfirmDialog(
-            title = "Hapus ${target.label}?",
-            message = "Akun dan loginnya dihapus dari HP ini dan tidak bisa dikembalikan. Akun muse.ai kamu sendiri tidak terpengaruh.",
-            confirmLabel = "Hapus",
+            title = tr("Hapus ${target.label}?", "Delete ${target.label}?"),
+            message = tr("Akun dan loginnya dihapus dari HP ini dan tidak bisa dikembalikan. Akun muse.ai kamu sendiri tidak terpengaruh.", "The account and its sign-in are removed from this phone and cannot be recovered. Your muse.ai account itself is not affected."),
+            confirmLabel = tr("Hapus", "Delete"),
             onDismiss = close,
             onConfirm = { close(); actions.deleteAccount(target) }
         )

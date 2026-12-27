@@ -1,9 +1,14 @@
 package com.museai.container.ui
 
+import com.museai.container.tr
 import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -80,9 +85,14 @@ fun WebViewWorkspaceScreen(
         if (webView != null && webView.canGoBack()) webView.goBack() else onBackToAccounts()
     }
 
+    // Moves the finished layer only; the page itself is not laid out or drawn again for it.
+    val entrance = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { entrance.animateTo(0f, tween(200)) }
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer { translationY = entrance.value * 32.dp.toPx() }
             .background(MuseColors.SurfaceWhite)
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -200,14 +210,14 @@ fun WorkspaceBar(
             .padding(horizontal = 4.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        HeaderIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Ke daftar akun", onBack)
+        HeaderIconButton(Icons.AutoMirrored.Rounded.ArrowBack, tr("Ke daftar akun", "Back to accounts"), onBack)
         Surface(
             onClick = onSwitch,
             shape = CircleShape,
             color = MuseColors.SurfaceSoft,
             modifier = Modifier
                 .weight(1f)
-                .semantics { contentDescription = "Pindah akun, sekarang ${account.label}" }
+                .semantics { contentDescription = tr("Pindah akun, sekarang ${account.label}", "Switch account, now ${account.label}") }
         ) {
             Row(
                 modifier = Modifier
@@ -227,7 +237,7 @@ fun WorkspaceBar(
                 )
                 account.weeklyLeft?.let { left ->
                     Text(
-                        if (left == 0) "Habis" else "$left%",
+                        if (left == 0) tr("Habis", "Empty") else "$left%",
                         style = MaterialTheme.typography.titleSmall,
                         color = if (account.quotaLevel == QuotaLevel.OK) MuseColors.TextSecondary else quotaColor(account.quotaLevel)
                     )
@@ -237,7 +247,7 @@ fun WorkspaceBar(
             }
         }
         Box {
-            HeaderIconButton(Icons.Rounded.MoreVert, "Menu lainnya", { menuOpen = true })
+            HeaderIconButton(Icons.Rounded.MoreVert, tr("Menu lainnya", "More options"), { menuOpen = true })
             DropdownMenu(
                 expanded = menuOpen,
                 onDismissRequest = { menuOpen = false },
@@ -252,14 +262,14 @@ fun WorkspaceBar(
                         }
                     )
                 }
-                entry("Daftar chat Muse") { onWebAction("hatch-chat-switcher-trigger") }
-                entry("Cari di Muse") { onWebAction("hatch-nav-search") }
+                entry(tr("Daftar chat Muse", "Muse chat list")) { onWebAction("hatch-chat-switcher-trigger") }
+                entry(tr("Cari di Muse", "Search in Muse")) { onWebAction("hatch-nav-search") }
                 entry("Muse Network", onOpenNetwork)
-                entry("Pengaturan Muse") { onWebAction("hatch-dock-more") }
+                entry(tr("Pengaturan Muse", "Muse settings")) { onWebAction("hatch-dock-more") }
                 HorizontalDivider(color = MuseColors.BorderSubtle)
-                entry("Kembali ke chat terakhir", onReturnToChat)
-                entry("Baca ulang sisa token", onSync)
-                entry("Muat ulang halaman", onReload)
+                entry(tr("Kembali ke chat terakhir", "Back to the last chat"), onReturnToChat)
+                entry(tr("Baca ulang sisa token", "Refresh tokens left"), onSync)
+                entry(tr("Muat ulang halaman", "Reload page"), onReload)
             }
         }
     }
@@ -276,15 +286,15 @@ fun LowQuotaHint(active: MuseAccount, other: MuseAccount, onSwitch: () -> Unit, 
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            (if (left == 0) "Token habis." else "Token tinggal $left%.") + " ${other.label} masih ${other.weeklyLeft}%.",
+            (if (left == 0) tr("Token habis.", "Out of tokens.") else tr("Token tinggal $left%.", "Only $left% of tokens left.")) + tr(" ${other.label} masih ${other.weeklyLeft}%.", " ${other.label} still has ${other.weeklyLeft}%."),
             style = MaterialTheme.typography.bodyMedium,
             color = MuseColors.StatusWarnText,
             modifier = Modifier
                 .weight(1f)
                 .padding(vertical = 8.dp)
         )
-        TextButton(onClick = onSwitch) { Text("Pindah", color = MuseColors.StatusWarnText) }
-        TextButton(onClick = onDismiss) { Text("Tutup", color = MuseColors.StatusWarnText) }
+        TextButton(onClick = onSwitch) { Text(tr("Pindah", "Switch"), color = MuseColors.StatusWarnText) }
+        TextButton(onClick = onDismiss) { Text(tr("Tutup", "Close"), color = MuseColors.StatusWarnText) }
     }
 }
 
@@ -299,13 +309,13 @@ fun LoadErrorPanel(onRetry: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)
     ) {
         Icon(Icons.Rounded.CloudOff, null, tint = MuseColors.TextMuted, modifier = Modifier.size(48.dp))
-        Text("muse.ai tidak bisa dimuat", style = MaterialTheme.typography.headlineSmall, color = MuseColors.TextPrimary)
+        Text(tr("muse.ai tidak bisa dimuat", "muse.ai could not load"), style = MaterialTheme.typography.headlineSmall, color = MuseColors.TextPrimary)
         Text(
-            "Periksa koneksi internet, lalu coba lagi. Login kamu tetap tersimpan.",
+            tr("Periksa koneksi internet, lalu coba lagi. Login kamu tetap tersimpan.", "Check your internet connection, then try again. You are still signed in."),
             style = MaterialTheme.typography.bodyMedium,
             color = MuseColors.TextSecondary,
             textAlign = TextAlign.Center
         )
-        PillButton(onClick = onRetry) { Text("Coba lagi", style = MaterialTheme.typography.labelLarge) }
+        PillButton(onClick = onRetry) { Text(tr("Coba lagi", "Try again"), style = MaterialTheme.typography.labelLarge) }
     }
 }

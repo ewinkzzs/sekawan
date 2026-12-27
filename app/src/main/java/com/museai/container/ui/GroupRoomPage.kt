@@ -1,27 +1,28 @@
 package com.museai.container.ui
 
-import android.content.Intent
-import android.speech.RecognizerIntent
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.speech.RecognizerIntent
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
-import java.io.ByteArrayOutputStream
-import java.util.concurrent.atomic.AtomicBoolean
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -32,10 +33,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,43 +45,35 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.InsertDriveFile
 import androidx.compose.material.icons.automirrored.rounded.Reply
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudDone
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.InsertDriveFile
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -97,34 +88,49 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.museai.container.GroupRoom
+import com.museai.container.PendingGroupAttachment
+import com.museai.container.RoomMember
+import com.museai.container.SpaceMessage
+import com.museai.container.formatAttachmentSize
+import com.museai.container.tr
+import java.io.ByteArrayOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToInt
-import com.museai.container.GroupRoom
-import com.museai.container.PendingGroupAttachment
-import com.museai.container.RoomMember
-import com.museai.container.SpaceConfig
-import com.museai.container.SpaceMessage
-import com.museai.container.formatAttachmentSize
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 internal fun GroupRoomPage(
@@ -140,9 +146,9 @@ internal fun GroupRoomPage(
     var confirmClear by remember { mutableStateOf(false) }
     if (confirmClear) {
         ConfirmDialog(
-            title = "Bersihkan obrolan grup?",
-            message = "Semua pesan di grup ini dihapus dan tidak bisa dikembalikan. Chat di tiap akun Muse tetap ada.",
-            confirmLabel = "Bersihkan",
+            title = tr("Bersihkan obrolan grup?", "Clear the group chat?"),
+            message = tr("Semua pesan di grup ini dihapus dan tidak bisa dikembalikan. Chat di tiap akun Muse tetap ada.", "Every message in this group is deleted and cannot be recovered. Chats inside each Muse account stay."),
+            confirmLabel = tr("Bersihkan", "Clear"),
             onDismiss = { confirmClear = false },
             onConfirm = { confirmClear = false; room.clearHistory() }
         )
@@ -216,7 +222,7 @@ internal fun GroupRoomPage(
             }
             val pcmBytes = pcmOut?.toByteArray() ?: ByteArray(0)
             if (pcmBytes.size < sampleRate) {
-                localError = "Rekaman terlalu pendek. Bicara minimal 1 detik lalu tekan Stop."
+                localError = tr("Rekaman terlalu pendek. Bicara minimal 1 detik lalu tekan Stop.", "The recording is too short. Speak for at least 1 second, then press Stop.")
                 return@launch
             }
             val wavBytes = withContext(Dispatchers.Default) {
@@ -284,9 +290,9 @@ internal fun GroupRoomPage(
             Log.e("GroupRoomVoice", "Failed to open microphone", lastErr)
             val detail = lastErr?.localizedMessage?.take(60)
             localError = if (!detail.isNullOrBlank()) {
-                "Tidak dapat membuka mikrofon ($detail)."
+                tr("Tidak dapat membuka mikrofon ($detail).", "Could not open the microphone ($detail).")
             } else {
-                "Tidak dapat membuka mikrofon perangkat. Pastikan izin mikrofon aktif di Pengaturan."
+                tr("Tidak dapat membuka mikrofon perangkat. Pastikan izin mikrofon aktif di Pengaturan.", "Could not open the microphone. Check that its permission is on in Settings.")
             }
             return
         }
@@ -326,7 +332,7 @@ internal fun GroupRoomPage(
                 startVoiceCapture()
             }
         } else {
-            localError = "Izin mikrofon diperlukan untuk merekam suara."
+            localError = tr("Izin mikrofon diperlukan untuk merekam suara.", "Recording needs microphone permission.")
         }
     }
 
@@ -385,577 +391,232 @@ internal fun GroupRoomPage(
         }
     }
 
+    val readyMembers = room.members.filter { it.hasSavedCookie }
+    var composerFocused by remember { mutableStateOf(false) }
+
+    // The keyboard takes the lower half of the list, so bring the newest message back into view.
+    LaunchedEffect(composerFocused) {
+        if (composerFocused && room.messages.isNotEmpty()) {
+            delay(250)
+            listState.animateScrollToItem(room.messages.lastIndex)
+        }
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
+            // The navigation bar below is already consumed by HomeScreen, so this adds only the rest of the keyboard.
             .imePadding()
     ) {
-        // Header
-        Row(
+        GroupHeader(
+            readyCount = readyMembers.size,
+            onRefresh = if (room.config.isConfigured) ({ room.refreshNow() }) else null,
+            onClear = if (room.messages.isNotEmpty()) ({ confirmClear = true }) else null
+        )
+
+        LazyColumn(
+            state = listState,
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "Grup",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 34.sp),
-                    color = MuseColors.TextPrimary
-                )
-                Text(
-                    text = if (room.config.isConfigured) "Tersimpan di server grup" else "Tersimpan di HP ini",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MuseColors.TextSecondary
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (room.config.isConfigured) {
-                    Surface(
-                        onClick = { room.refreshNow() },
-                        shape = CircleShape,
-                        color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Muat ulang Space",
-                                tint = MuseColors.TextPrimary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (room.messages.isNotEmpty()) {
-                    Surface(
-                        onClick = { confirmClear = true },
-                        shape = CircleShape,
-                        color = MuseColors.SurfaceWhite,
-                        border = BorderStroke(1.dp, MuseColors.BorderSubtle)
-                    ) {
-                        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.DeleteSweep,
-                                contentDescription = "Bersihkan pesan room",
-                                tint = MuseColors.StatusDanger,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Box(modifier = Modifier.weight(1f)) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (room.isLoadingMessages && room.messages.isEmpty()) {
-                    item(key = "loading_space") {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(28.dp),
-                                strokeWidth = 2.5.dp,
-                                color = MuseColors.Accent
-                            )
-                        }
-                    }
-                } else if (room.messages.isEmpty()) {
-                    item(key = "empty_space") {
-                        EditorialCard(
-                            shape = RoundedCornerShape(22.dp),
-                            containerColor = MuseColors.SurfaceWhite,
-                            borderColor = MuseColors.BorderSubtle,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Text(
-                                    text = "Tanya beberapa akun sekaligus",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.TextPrimary
-                                )
-                                Text(
-                                    text = "Pilih akun di bawah atau ketik @, lalu kirim pesan. Tanpa memilih, pesan dikirim ke semua akun yang sudah login. Setiap balasan memakai token akun itu.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextSecondary
-                                )
-                                if (room.members.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        room.members.forEach { member ->
-                                            Surface(
-                                                onClick = {
-                                                    if (member.hasSavedCookie) {
-                                                        room.insertMention(member)
-                                                    } else {
-                                                        onOpenAccount(member.account)
-                                                    }
-                                                },
-                                                shape = CircleShape,
-                                                color = if (member.hasSavedCookie) MuseColors.AccentSoft else MuseColors.SurfaceSoft,
-                                                border = BorderStroke(
-                                                    1.dp,
-                                                    if (member.hasSavedCookie) MuseColors.AccentBorder else MuseColors.BorderSubtle
-                                                )
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    AccountAvatar(
-                                                        account = member.account,
-                                                        size = 22.dp,
-                                                        showLiveDot = member.hasSavedCookie
-                                                    )
-                                                    Text(
-                                                        text = if (member.hasSavedCookie) "@${member.mention}" else "${member.account.label} (Login)",
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = if (member.hasSavedCookie) MuseColors.AccentText else MuseColors.TextSecondary,
-                                                        maxLines = 1
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    items(room.messages, key = { it.id }) { msg ->
-                        SwipeableReplyMessageItem(
-                            message = msg,
-                            members = room.members,
-                            onSwipeReply = { swipedMsg ->
-                                val matchedMember = room.startReplyTo(swipedMsg)
-                                if (matchedMember != null) {
-                                    onWakeAccount(matchedMember.account)
-                                }
-                                runCatching { composerFocusRequester.requestFocus() }
-                                localError = null
-                            },
-                            onSwipeTagOnly = { swipedMsg ->
-                                val matchedMember = room.tagMemberOnlyFromMessage(swipedMsg)
-                                if (matchedMember != null) {
-                                    onWakeAccount(matchedMember.account)
-                                }
-                                runCatching { composerFocusRequester.requestFocus() }
-                                localError = null
-                            },
-                            onDeleteMessage = { targetMsg ->
-                                room.deleteMessage(targetMsg)
-                            },
-                            onResendMessage = { targetMsg ->
-                                room.resendMessageToAgents(targetMsg)
-                            }
-                        )
-                    }
-                }
-            }
-        }
-
-        // @ Mention Autocomplete Popup (triggers automatically when typing "@")
-        if (mentionSuggestions.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MuseColors.SurfaceWhite,
-                border = BorderStroke(1.dp, MuseColors.AccentBorder),
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .heightIn(max = 210.dp)
-            ) {
-                LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
-                    items(mentionSuggestions, key = { "suggest_${it.account.id}" }) { member ->
-                        val isWarm = member.account.id in warmAccountIds
-                        val isSelected = member.account.id in room.selectedIds
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    room.insertMention(member)
-                                    onWakeAccount(member.account)
-                                    localError = null
-                                }
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            AccountAvatar(account = member.account, size = 34.dp, showLiveDot = isWarm)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = member.account.label,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.TextPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "@${member.mention}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
-                                    color = MuseColors.TextSecondary
-                                )
-                            }
-                            if (isSelected) {
-                                Surface(shape = CircleShape, color = MuseColors.AccentSoft) {
-                                    Text(
-                                        text = "Dipilih",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MuseColors.AccentText,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Bottom composer bar
-        Surface(
-            color = MuseColors.SurfaceWhite,
-            border = BorderStroke(1.dp, MuseColors.BorderSubtle),
-            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Swipe-to-reply active banner
-                val replyTarget = room.replyingTo
-                if (replyTarget != null) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MuseColors.SurfaceSoft,
-                        border = BorderStroke(1.dp, MuseColors.AccentBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 10.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(3.dp)
-                                    .height(30.dp)
-                                    .clip(CircleShape)
-                                    .background(MuseColors.Accent)
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(1.dp)
-                            ) {
-                                Text(
-                                    text = "Membalas ${replyTarget.sender}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MuseColors.AccentText,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = replyTarget.text.replace('\n', ' ').trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MuseColors.TextSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Surface(
-                                onClick = { room.clearReplyTarget() },
-                                shape = CircleShape,
-                                color = Color.Transparent
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(28.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Batalkan balasan",
-                                        tint = MuseColors.TextMuted,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Selected Muse account chips (clearly show selected account names)
-                if (selectedMembers.isNotEmpty()) {
-                    Row(
+            if (room.isLoadingMessages && room.messages.isEmpty()) {
+                item(key = "loading_space") {
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(vertical = 32.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "Ke:",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MuseColors.TextMuted
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(28.dp),
+                            strokeWidth = 2.5.dp,
+                            color = MuseColors.Accent
                         )
-                        selectedMembers.forEach { member ->
-                            SelectedRecipientChip(
-                                member = member,
-                                onRemove = { room.removeSelectedMember(member) }
-                            )
-                        }
                     }
                 }
-
-                val activeStatus = room.dispatchStatus
-                if (!activeStatus.isNullOrBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MuseColors.AccentSoft,
-                        border = BorderStroke(1.dp, MuseColors.AccentBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MuseColors.Accent
-                            )
-                            Text(
-                                text = activeStatus,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MuseColors.AccentText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "Batal",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MuseColors.StatusDanger,
-                                modifier = Modifier
-                                    .clickable { room.cancelDispatch() }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
+            } else if (room.messages.isEmpty()) {
+                item(key = "empty_space") { EmptyGroup(room.members, onOpenAccount) }
+            } else {
+                items(room.messages, key = { it.id }) { msg ->
+                    SwipeableReplyMessageItem(
+                        message = msg,
+                        members = room.members,
+                        onSwipeReply = { swipedMsg ->
+                            room.startReplyTo(swipedMsg)?.let { onWakeAccount(it.account) }
+                            runCatching { composerFocusRequester.requestFocus() }
+                            localError = null
+                        },
+                        onSwipeTagOnly = { swipedMsg ->
+                            room.tagMemberOnlyFromMessage(swipedMsg)?.let { onWakeAccount(it.account) }
+                            runCatching { composerFocusRequester.requestFocus() }
+                            localError = null
+                        },
+                        onDeleteMessage = { room.deleteMessage(it) },
+                        onResendMessage = { room.resendMessageToAgents(it) },
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(160),
+                            placementSpec = tween(180),
+                            fadeOutSpec = tween(100)
+                        )
+                    )
                 }
+            }
+        }
 
-                // Live microphone recording OR Whisper transcription status bar
-                if (isRecordingVoice) {
-                    val mm = recordingSeconds / 60
-                    val ss = recordingSeconds % 60
-                    val timerText = String.format(Locale.US, "%d:%02d", mm, ss)
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MuseColors.StatusDanger.copy(alpha = 0.10f),
-                        border = BorderStroke(1.dp, MuseColors.StatusDanger.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val activeStatus = room.dispatchStatus
+            when {
+                isRecordingVoice -> {
+                    val timer = String.format(Locale.US, "%d:%02d", recordingSeconds / 60, recordingSeconds % 60)
+                    StatusStrip(
+                        text = tr("Merekam $timer. Ketuk kotak untuk selesai.", "Recording $timer. Tap the square to finish."),
+                        onCancel = { cancelVoiceCapture() },
+                        leading = {
                             Box(
-                                modifier = Modifier
-                                    .size(9.dp)
+                                Modifier
+                                    .size(10.dp)
                                     .clip(CircleShape)
                                     .background(MuseColors.StatusDanger)
                             )
-                            Text(
-                                text = "Merekam suara  $timerText  •  Ketuk Stop untuk ubah ke teks",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MuseColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "Batal",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MuseColors.StatusDanger,
-                                modifier = Modifier
-                                    .clickable { cancelVoiceCapture() }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
                         }
+                    )
+                }
+                room.isTranscribingVoice ->
+                    StatusStrip(tr("Mengubah suara menjadi teks", "Turning your voice into text"), onCancel = null)
+                !activeStatus.isNullOrBlank() -> StatusStrip(activeStatus, onCancel = { room.cancelDispatch() })
+            }
+
+            if (mentionSuggestions.isNotEmpty()) {
+                MentionList(
+                    suggestions = mentionSuggestions,
+                    warmAccountIds = warmAccountIds,
+                    selectedIds = room.selectedIds,
+                    onPick = {
+                        room.insertMention(it)
+                        onWakeAccount(it.account)
+                        localError = null
                     }
-                } else if (room.isTranscribingVoice) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MuseColors.AccentSoft,
-                        border = BorderStroke(1.dp, MuseColors.AccentBorder),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                )
+            } else if (readyMembers.isNotEmpty() && (composerFocused || selectedMembers.isNotEmpty())) {
+                val selected = selectedMembers.mapTo(HashSet()) { it.account.id }
+                RecipientRow(readyMembers, selected) { member ->
+                    if (member.account.id in selected) {
+                        room.removeSelectedMember(member)
+                    } else {
+                        room.insertMention(member)
+                        onWakeAccount(member.account)
+                    }
+                    localError = null
+                }
+            }
+
+            val shownError = localError ?: room.errorMessage
+            if (!shownError.isNullOrBlank()) {
+                Text(
+                    text = shownError,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MuseColors.StatusDanger,
+                    modifier = Modifier.padding(horizontal = 12.dp)
+                )
+            }
+
+            val canSendNow = (room.hasMessageBodyText() || room.pendingAttachments.isNotEmpty()) &&
+                !isRecordingVoice && !room.isTranscribingVoice
+
+            // One rounded surface holds the quote, the attachments, the text and every button.
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MuseColors.SurfaceWhite,
+                shadowElevation = 2.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    room.replyingTo?.let { ReplyBanner(it, onCancel = { room.clearReplyTarget() }) }
+                    if (room.pendingAttachments.isNotEmpty()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                                .horizontalScroll(rememberScrollState())
+                                .padding(start = 12.dp, end = 12.dp, top = 10.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(14.dp),
-                                strokeWidth = 2.dp,
-                                color = MuseColors.Accent
-                            )
-                            Text(
-                                text = "Mengubah suara menjadi teks...",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MuseColors.AccentText
-                            )
+                            room.pendingAttachments.forEach { file ->
+                                PendingAttachmentChip(file, onRemove = { room.removeAttachment(file.id) })
+                            }
                         }
                     }
-                }
-
-                // Pending local file attachment chips
-                if (room.pendingAttachments.isNotEmpty()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        room.pendingAttachments.forEach { file ->
-                            PendingAttachmentChip(
-                                attachment = file,
-                                onRemove = { room.removeAttachment(file.id) }
-                            )
+                    Row(modifier = Modifier.padding(4.dp), verticalAlignment = Alignment.Bottom) {
+                        ComposerButton(
+                            Icons.Rounded.Add,
+                            tr("Lampirkan file", "Attach files"),
+                            enabled = !room.isSending && !isRecordingVoice
+                        ) {
+                            runCatching { attachFilesLauncher.launch(arrayOf("*/*")) }.onFailure {
+                                localError = tr("Tidak bisa membuka pemilih file.", "Could not open the file picker.")
+                            }
                         }
-                    }
-                }
-
-                val shownError = localError ?: room.errorMessage
-                if (!shownError.isNullOrBlank()) {
-                    Text(
-                        text = shownError,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MuseColors.StatusDanger
-                    )
-                }
-
-                val canSendNow = (room.hasMessageBodyText() || room.pendingAttachments.isNotEmpty()) &&
-                    !isRecordingVoice && !room.isTranscribingVoice
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        onClick = {
+                        val textStyle = MaterialTheme.typography.bodyLarge.copy(color = MuseColors.TextPrimary)
+                        BasicTextField(
+                            value = draftFieldValue,
+                            onValueChange = { value ->
+                                draftFieldValue = value
+                                room.draft = value.text
+                                localError = null
+                            },
+                            textStyle = textStyle,
+                            cursorBrush = SolidColor(MuseColors.Accent),
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            maxLines = 5,
+                            visualTransformation = MentionTransformation,
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(composerFocusRequester)
+                                .onFocusChanged { composerFocused = it.isFocused },
+                            decorationBox = { field ->
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                                    contentAlignment = Alignment.CenterStart
+                                ) {
+                                    if (draftFieldValue.text.isEmpty()) {
+                                        Text(
+                                            tr("Tulis pesan", "Write a message"),
+                                            style = textStyle,
+                                            color = MuseColors.TextMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    field()
+                                }
+                            }
+                        )
+                        ComposerButton(
+                            Icons.Rounded.AlternateEmail,
+                            tr("Pilih akun yang menjawab", "Choose who answers"),
+                            enabled = room.members.isNotEmpty() && !isRecordingVoice
+                        ) {
                             if (room.activeMentionQuery() == null) {
                                 val sep = if (room.draft.isEmpty() || room.draft.endsWith(" ")) "" else " "
                                 room.draft = "${room.draft}$sep@"
                             }
+                            runCatching { composerFocusRequester.requestFocus() }
                             localError = null
-                        },
-                        enabled = room.members.isNotEmpty() && !isRecordingVoice,
-                        shape = CircleShape,
-                        color = MuseColors.AccentSoft,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.AlternateEmail,
-                                contentDescription = "Pilih akun Muse (@)",
-                                tint = MuseColors.Accent,
-                                modifier = Modifier.size(19.dp)
-                            )
                         }
-                    }
-
-                    Surface(
-                        onClick = {
-                            runCatching { attachFilesLauncher.launch(arrayOf("*/*")) }
-                                .onFailure { localError = "Tidak bisa membuka pemilih file." }
-                        },
-                        enabled = !room.isSending && !isRecordingVoice,
-                        shape = CircleShape,
-                        color = if (room.pendingAttachments.isNotEmpty()) MuseColors.Accent else MuseColors.AccentSoft,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.AttachFile,
-                                contentDescription = "Lampirkan file",
-                                tint = if (room.pendingAttachments.isNotEmpty()) MuseColors.InkOnAccent else MuseColors.Accent,
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = draftFieldValue,
-                        onValueChange = { value ->
-                            draftFieldValue = value
-                            room.draft = value.text
-                            localError = null
-                        },
-                        placeholder = {
-                            Text(
-                                text = "Ketik @akun atau pesan...",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MuseColors.TextMuted
-                            )
-                        },
-                        shape = RoundedCornerShape(16.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MuseColors.Accent,
-                            unfocusedBorderColor = MuseColors.BorderStrong,
-                            focusedContainerColor = MuseColors.SurfaceSoft,
-                            unfocusedContainerColor = MuseColors.SurfaceSoft,
-                            focusedTextColor = MuseColors.TextPrimary,
-                            unfocusedTextColor = MuseColors.TextPrimary,
-                            cursorColor = MuseColors.Accent
-                        ),
-                        maxLines = 4,
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusRequester(composerFocusRequester)
-                    )
-
-                    Surface(
-                        onClick = {
+                        SendButton(
+                            busy = room.isSending || room.isTranscribingVoice,
+                            recording = isRecordingVoice,
+                            canSend = canSendNow
+                        ) {
                             when {
                                 isRecordingVoice -> {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -969,9 +630,13 @@ internal fun GroupRoomPage(
                                     // No transcription server: use the phone's own speech recognizer.
                                     val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                         .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
-                                    runCatching { speechLauncher.launch(intent) }
-                                        .onFailure { localError = "HP ini tidak punya layanan suara ke teks. Ketik pesannya." }
+                                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tr("id-ID", "en-US"))
+                                    runCatching { speechLauncher.launch(intent) }.onFailure {
+                                        localError = tr(
+                                            "HP ini tidak punya layanan suara ke teks. Ketik pesannya.",
+                                            "This phone has no speech-to-text service. Type the message instead."
+                                        )
+                                    }
                                 }
                                 else -> {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -986,41 +651,325 @@ internal fun GroupRoomPage(
                                     }
                                 }
                             }
-                        },
-                        enabled = !room.isSending && !room.isTranscribingVoice,
-                        shape = CircleShape,
-                        color = if (isRecordingVoice) MuseColors.StatusDanger else MuseColors.Accent,
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            if (room.isSending || room.isTranscribingVoice) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MuseColors.InkOnAccent
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = when {
-                                        isRecordingVoice -> Icons.Rounded.Stop
-                                        canSendNow -> Icons.AutoMirrored.Rounded.Send
-                                        else -> Icons.Rounded.Mic
-                                    },
-                                    contentDescription = when {
-                                        isRecordingVoice -> "Hentikan rekaman dan transkrip"
-                                        canSendNow -> "Kirim pesan ke Space"
-                                        else -> "Rekam suara ke teks"
-                                    },
-                                    tint = if (isRecordingVoice) MuseColors.InkOnDanger else MuseColors.InkOnAccent,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun GroupHeader(readyCount: Int, onRefresh: (() -> Unit)?, onClear: (() -> Unit)?) {
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 24.dp, end = 16.dp, top = 12.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                HomeTab.GROUP_ROOM.label,
+                style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 34.sp),
+                color = MuseColors.TextPrimary
+            )
+            Text(
+                if (readyCount == 0) {
+                    tr("Belum ada akun yang login", "No account is signed in yet")
+                } else {
+                    tr("$readyCount akun siap menjawab", "$readyCount accounts ready to answer")
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MuseColors.TextSecondary
+            )
+        }
+        if (onRefresh != null || onClear != null) {
+            Box {
+                HeaderIconButton(
+                    Icons.Rounded.MoreVert,
+                    tr("Menu grup", "Group menu"),
+                    { menuOpen = true },
+                    container = MuseColors.SurfaceWhite
+                )
+                DropdownMenu(menuOpen, { menuOpen = false }, containerColor = MuseColors.SurfaceWhite) {
+                    if (onRefresh != null) {
+                        DropdownMenuItem(
+                            text = { Text(tr("Muat ulang", "Reload"), color = MuseColors.TextPrimary) },
+                            onClick = { menuOpen = false; onRefresh() }
+                        )
+                    }
+                    if (onClear != null) {
+                        DropdownMenuItem(
+                            text = { Text(tr("Bersihkan obrolan", "Clear chat"), color = MuseColors.StatusDanger) },
+                            onClick = { menuOpen = false; onClear() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyGroup(members: List<RoomMember>, onOpenAccount: (MuseAccount) -> Unit) {
+    SectionCard {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                tr("Tanya beberapa akun sekaligus", "Ask several accounts at once"),
+                style = MaterialTheme.typography.titleMedium,
+                color = MuseColors.TextPrimary
+            )
+            Text(
+                tr(
+                    "Tulis pesan untuk semua akun yang sudah login, atau ketik @ untuk memilih. Setiap balasan memakai token akun itu.",
+                    "Write to every signed-in account, or type @ to choose. Each reply uses that account's tokens."
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MuseColors.TextSecondary
+            )
+            members.filterNot { it.hasSavedCookie }.forEach { member ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenAccount(member.account) }
+                        .heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AccountAvatar(member.account, size = 32.dp)
+                    Text(
+                        member.account.label,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MuseColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(tr("Login dulu", "Sign in"), style = MaterialTheme.typography.labelLarge, color = MuseColors.TextSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusStrip(
+    text: String,
+    onCancel: (() -> Unit)?,
+    leading: @Composable () -> Unit = {
+        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MuseColors.Accent)
+    }
+) {
+    Surface(shape = CircleShape, color = MuseColors.AccentSoft, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .padding(start = 18.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            leading()
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MuseColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (onCancel != null) {
+                TextButton(onClick = onCancel) { Text(tr("Batal", "Cancel"), color = MuseColors.StatusDanger) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MentionList(
+    suggestions: List<RoomMember>,
+    warmAccountIds: Set<String>,
+    selectedIds: Set<String>,
+    onPick: (RoomMember) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MuseColors.SurfaceWhite,
+        shadowElevation = 4.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(max = 220.dp)
+    ) {
+        LazyColumn(contentPadding = PaddingValues(vertical = 8.dp)) {
+            items(suggestions, key = { "suggest_${it.account.id}" }) { member ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onPick(member) }
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    AccountAvatar(member.account, size = 36.dp, showLiveDot = member.account.id in warmAccountIds)
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            member.account.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MuseColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text("@${member.mention}", style = MaterialTheme.typography.bodySmall, color = MuseColors.TextSecondary)
+                    }
+                    if (member.account.id in selectedIds) {
+                        Icon(Icons.Rounded.Check, tr("Dipilih", "Selected"), tint = MuseColors.TextPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Who answers. Nothing selected means everyone who is signed in. */
+@Composable
+private fun RecipientRow(members: List<RoomMember>, selected: Set<String>, onToggle: (RoomMember) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        members.forEach { member ->
+            val on = member.account.id in selected
+            val container by animateColorAsState(
+                if (on) MuseColors.Accent else MuseColors.SurfaceWhite,
+                tween(140),
+                label = "recipient"
+            )
+            Surface(
+                shape = CircleShape,
+                color = container,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .toggleable(value = on, role = Role.Checkbox, onValueChange = { onToggle(member) })
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .padding(start = 8.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    AccountAvatar(member.account, size = 32.dp)
+                    Text(
+                        member.account.label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (on) MuseColors.InkOnAccent else MuseColors.TextPrimary,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReplyBanner(target: SpaceMessage, onCancel: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 4.dp, top = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.AutoMirrored.Rounded.Reply, null, tint = MuseColors.TextSecondary, modifier = Modifier.size(18.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 12.dp)
+        ) {
+            Text(
+                tr("Membalas ${target.sender}", "Replying to ${target.sender}"),
+                style = MaterialTheme.typography.labelMedium,
+                color = MuseColors.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                target.text.replace('\n', ' ').trim(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MuseColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        HeaderIconButton(Icons.Rounded.Close, tr("Batalkan balasan", "Cancel reply"), onCancel, MuseColors.TextMuted)
+    }
+}
+
+@Composable
+private fun ComposerButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = Color.Transparent) {
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(
+                icon,
+                description,
+                tint = if (enabled) MuseColors.TextSecondary else MuseColors.TextMuted.copy(alpha = 0.5f),
+                modifier = Modifier.size(24.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SendButton(busy: Boolean, recording: Boolean, canSend: Boolean, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        enabled = !busy,
+        shape = CircleShape,
+        color = if (recording) MuseColors.StatusDanger else MuseColors.Accent
+    ) {
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (busy) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = MuseColors.InkOnAccent)
+            } else {
+                val icon = if (recording) Icons.Rounded.Stop else if (canSend) Icons.Rounded.ArrowUpward else Icons.Rounded.Mic
+                AnimatedContent(
+                    targetState = icon,
+                    transitionSpec = {
+                        (fadeIn(tween(120)) + scaleIn(tween(140), initialScale = 0.7f)) togetherWith fadeOut(tween(80))
+                    },
+                    label = "send"
+                ) { shown ->
+                    Icon(
+                        shown,
+                        contentDescription = when (shown) {
+                            Icons.Rounded.Stop -> tr("Selesai merekam", "Finish recording")
+                            Icons.Rounded.ArrowUpward -> tr("Kirim pesan", "Send message")
+                            else -> tr("Bicara untuk mengetik", "Speak to type")
+                        },
+                        tint = if (recording) MuseColors.InkOnDanger else MuseColors.InkOnAccent,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val MENTION_TOKEN = Regex("(?<![\\p{L}\\p{N}_])@[\\p{L}\\p{N}_-]+")
+
+private fun emphasizeMentions(text: String): AnnotatedString = buildAnnotatedString {
+    append(text)
+    MENTION_TOKEN.findAll(text).forEach {
+        addStyle(SpanStyle(fontWeight = FontWeight.Bold), it.range.first, it.range.last + 1)
+    }
+}
+
+/** Shows @names in bold while typing. The text itself keeps its length, so the cursor needs no mapping. */
+private val MentionTransformation = VisualTransformation {
+    TransformedText(emphasizeMentions(it.text), OffsetMapping.Identity)
 }
 
 private fun wrapPcmAsWav(pcmData: ByteArray, sampleRate: Int): ByteArray {
@@ -1082,50 +1031,28 @@ private fun wrapPcmAsWav(pcmData: ByteArray, sampleRate: Int): ByteArray {
 }
 
 @Composable
-private fun PendingAttachmentChip(
-    attachment: PendingGroupAttachment,
-    onRemove: () -> Unit
-) {
+private fun PendingAttachmentChip(attachment: PendingGroupAttachment, onRemove: () -> Unit) {
     val isImage = attachment.mimeType.startsWith("image/", ignoreCase = true)
     val sizeText = formatAttachmentSize(attachment.sizeBytes)
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MuseColors.SurfaceSoft,
-        border = BorderStroke(1.dp, MuseColors.AccentBorder)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 8.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
+    Surface(shape = CircleShape, color = MuseColors.SurfaceSoft) {
+        Row(modifier = Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(
-                imageVector = if (isImage) Icons.Rounded.Image else Icons.Rounded.InsertDriveFile,
+                if (isImage) Icons.Rounded.Image else Icons.AutoMirrored.Rounded.InsertDriveFile,
                 contentDescription = null,
-                tint = MuseColors.Accent,
-                modifier = Modifier.size(15.dp)
+                tint = MuseColors.TextSecondary,
+                modifier = Modifier.size(18.dp)
             )
             Text(
-                text = if (sizeText.isNotEmpty()) "${attachment.fileName} ($sizeText)" else attachment.fileName,
+                if (sizeText.isNotEmpty()) "${attachment.fileName} ($sizeText)" else attachment.fileName,
                 style = MaterialTheme.typography.labelMedium,
                 color = MuseColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 170.dp)
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .widthIn(max = 170.dp)
             )
-            Surface(
-                onClick = onRemove,
-                shape = CircleShape,
-                color = Color.Transparent
-            ) {
-                Box(modifier = Modifier.size(20.dp), contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Hapus lampiran",
-                        tint = MuseColors.TextMuted,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
+            HeaderIconButton(Icons.Rounded.Close, tr("Hapus lampiran", "Remove attachment"), onRemove, MuseColors.TextMuted)
         }
     }
 }
@@ -1137,7 +1064,8 @@ private fun SwipeableReplyMessageItem(
     onSwipeReply: (SpaceMessage) -> Unit,
     onSwipeTagOnly: (SpaceMessage) -> Unit,
     onDeleteMessage: (SpaceMessage) -> Unit,
-    onResendMessage: (SpaceMessage) -> Unit
+    onResendMessage: (SpaceMessage) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -1151,7 +1079,7 @@ private fun SwipeableReplyMessageItem(
     val rightProgress = ((offsetX.value) / triggerPx).coerceIn(0f, 1f)
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .pointerInput(message.id) {
                 detectHorizontalDragGestures(
@@ -1200,7 +1128,7 @@ private fun SwipeableReplyMessageItem(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.AlternateEmail,
-                        contentDescription = "Tag nama akun",
+                        contentDescription = tr("Sebut akun ini", "Mention this account"),
                         tint = if (rightProgress >= 1f) MuseColors.InkOnAccent else MuseColors.Accent,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1222,7 +1150,7 @@ private fun SwipeableReplyMessageItem(
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Reply,
-                        contentDescription = "Balas pesan ini",
+                        contentDescription = tr("Balas pesan ini", "Reply to this message"),
                         tint = if (leftProgress >= 1f) MuseColors.InkOnAccent else MuseColors.Accent,
                         modifier = Modifier.size(18.dp)
                     )
@@ -1246,6 +1174,7 @@ private fun SwipeableReplyMessageItem(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SpaceMessageBubble(
     message: SpaceMessage,
@@ -1254,286 +1183,115 @@ private fun SpaceMessageBubble(
     onDeleteClick: () -> Unit,
     onResendClick: (() -> Unit)? = null
 ) {
-    var menuExpanded by remember(message.id) { mutableStateOf(false) }
+    var menuOpen by remember(message.id) { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val clipboard = LocalClipboardManager.current
     val isUser = message.role != "agent"
-    val matchedAccount = remember(members, message.sender) {
+    val account = remember(members, message.sender) {
         members.firstOrNull {
             it.account.label.equals(message.sender, ignoreCase = true) ||
                 it.mention.equals(message.sender, ignoreCase = true)
         }?.account
     }
-    val timeText = remember(message.createdAt) {
-        if (message.createdAt > 0L) {
-            SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.createdAt))
-        } else {
-            ""
-        }
+    val body = remember(message.text) { emphasizeMentions(message.text) }
+    val time = remember(message.createdAt) {
+        if (message.createdAt > 0L) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.createdAt)) else ""
     }
-
-    if (isUser) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = MuseColors.UserBubble,
-            border = BorderStroke(1.dp, MuseColors.UserBubbleBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = message.sender,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MuseColors.UserBubbleMeta,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        if (timeText.isNotEmpty()) {
-                            Text(
-                                text = timeText,
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = MuseColors.UserBubbleMeta
-                            )
-                        }
-                        Box {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable { menuExpanded = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = "Aksi pesan",
-                                    tint = Color.White.copy(alpha = 0.88f),
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            MessageActionDropdown(
-                                expanded = menuExpanded,
-                                onDismiss = { menuExpanded = false },
-                                onReply = {
-                                    menuExpanded = false
-                                    onReplyClick()
-                                },
-                                onResend = onResendClick?.let { resend ->
-                                    {
-                                        menuExpanded = false
-                                        resend()
-                                    }
-                                },
-                                onDelete = {
-                                    menuExpanded = false
-                                    onDeleteClick()
-                                }
-                            )
-                        }
-                    }
-                }
-                SelectionContainer {
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White
-                    )
-                }
-            }
-        }
+    val shape = if (isUser) {
+        RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 6.dp)
     } else {
-        EditorialCard(
-            shape = RoundedCornerShape(18.dp),
-            containerColor = MuseColors.SurfaceWhite,
-            borderColor = MuseColors.BorderSubtle,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (matchedAccount != null) {
-                        AccountAvatar(account = matchedAccount, size = 28.dp)
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(28.dp)
-                                .clip(CircleShape)
-                                .background(MuseColors.AccentSoft),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = message.sender.take(1).uppercase(),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MuseColors.AccentText
-                            )
-                        }
-                    }
-                    Text(
-                        text = message.sender,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MuseColors.TextPrimary,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        RoundedCornerShape(topStart = 6.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+    ) {
+        if (isUser) {
+            Spacer(Modifier.width(48.dp))
+        } else {
+            Box(modifier = Modifier.padding(end = 10.dp)) {
+                if (account != null) {
+                    AccountAvatar(account, size = 28.dp)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(MuseColors.AccentSoft),
+                        contentAlignment = Alignment.Center
                     ) {
-                        if (timeText.isNotEmpty()) {
-                            Text(
-                                text = timeText,
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                                color = MuseColors.TextMuted
-                            )
-                        }
-                        Box {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable { menuExpanded = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MoreVert,
-                                    contentDescription = "Aksi pesan",
-                                    tint = MuseColors.TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                            MessageActionDropdown(
-                                expanded = menuExpanded,
-                                onDismiss = { menuExpanded = false },
-                                onReply = {
-                                    menuExpanded = false
-                                    onReplyClick()
-                                },
-                                onResend = onResendClick?.let { resend ->
-                                    {
-                                        menuExpanded = false
-                                        resend()
-                                    }
-                                },
-                                onDelete = {
-                                    menuExpanded = false
-                                    onDeleteClick()
-                                }
-                            )
-                        }
+                        Text(message.sender.take(1).uppercase(), style = MaterialTheme.typography.labelMedium, color = MuseColors.AccentText)
                     }
-                }
-                SelectionContainer {
-                    Text(
-                        text = message.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MuseColors.TextPrimary
-                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun MessageActionDropdown(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-    onReply: () -> Unit,
-    onResend: (() -> Unit)? = null,
-    onDelete: () -> Unit
-) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        containerColor = MuseColors.SurfaceWhite
-    ) {
-        DropdownMenuItem(
-            text = { Text("Balas", color = MuseColors.TextPrimary) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Reply,
-                    contentDescription = null,
-                    tint = MuseColors.Accent,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            onClick = onReply
-        )
-        if (onResend != null) {
-            DropdownMenuItem(
-                text = { Text("Kirim ulang ke Muse", color = MuseColors.TextPrimary) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Replay,
-                        contentDescription = null,
-                        tint = MuseColors.Accent,
-                        modifier = Modifier.size(18.dp)
+        Box(modifier = Modifier.weight(1f, fill = false)) {
+            Surface(
+                shape = shape,
+                color = if (isUser) MuseColors.UserBubble else MuseColors.SurfaceWhite,
+                modifier = Modifier
+                    .clip(shape)
+                    .combinedClickable(
+                        onClickLabel = tr("Aksi pesan", "Message actions"),
+                        onLongClickLabel = tr("Aksi pesan", "Message actions"),
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuOpen = true
+                        },
+                        onClick = { menuOpen = true }
                     )
-                },
-                onClick = onResend
-            )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    if (!isUser) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                message.sender,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MuseColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(time, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MuseColors.TextMuted)
+                        }
+                    }
+                    Text(
+                        body,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                        color = if (isUser) Color.White else MuseColors.TextPrimary
+                    )
+                    if (isUser) {
+                        Text(time, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MuseColors.UserBubbleMeta)
+                    }
+                }
+            }
+            DropdownMenu(menuOpen, { menuOpen = false }, containerColor = MuseColors.SurfaceWhite) {
+                val entry: @Composable (ImageVector, String, Color, () -> Unit) -> Unit = { icon, label, color, action ->
+                    DropdownMenuItem(
+                        text = { Text(label, color = color) },
+                        leadingIcon = { Icon(icon, null, tint = color, modifier = Modifier.size(20.dp)) },
+                        onClick = {
+                            menuOpen = false
+                            action()
+                        }
+                    )
+                }
+                entry(Icons.AutoMirrored.Rounded.Reply, tr("Balas", "Reply"), MuseColors.TextPrimary, onReplyClick)
+                entry(Icons.Rounded.ContentCopy, tr("Salin teks", "Copy text"), MuseColors.TextPrimary) {
+                    clipboard.setText(AnnotatedString(message.text))
+                }
+                if (onResendClick != null) {
+                    entry(Icons.Rounded.Replay, tr("Kirim ulang ke Muse", "Send to Muse again"), MuseColors.TextPrimary, onResendClick)
+                }
+                entry(Icons.Rounded.DeleteOutline, tr("Hapus", "Delete"), MuseColors.StatusDanger, onDeleteClick)
+            }
         }
-        DropdownMenuItem(
-            text = { Text("Hapus", color = MuseColors.StatusDanger) },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Rounded.DeleteOutline,
-                    contentDescription = null,
-                    tint = MuseColors.StatusDanger,
-                    modifier = Modifier.size(18.dp)
-                )
-            },
-            onClick = onDelete
-        )
-    }
-}
-
-@Composable
-private fun SelectedRecipientChip(
-    member: RoomMember,
-    onRemove: () -> Unit
-) {
-    Surface(
-        shape = CircleShape,
-        color = MuseColors.AccentSoft,
-        border = BorderStroke(1.dp, MuseColors.AccentBorder)
-    ) {
-        Row(
-            modifier = Modifier
-                .clickable(onClick = onRemove)
-                .padding(start = 5.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            AccountAvatar(account = member.account, size = 20.dp)
-            Text(
-                text = member.account.label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = MuseColors.AccentText,
-                maxLines = 1
-            )
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = "Hapus ${member.account.label}",
-                tint = MuseColors.AccentText,
-                modifier = Modifier.size(13.dp)
-            )
-        }
+        if (!isUser) Spacer(Modifier.width(24.dp))
     }
 }

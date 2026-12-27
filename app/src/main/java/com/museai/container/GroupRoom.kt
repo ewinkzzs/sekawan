@@ -120,12 +120,12 @@ internal class GroupRoom(
         errorMessage = null
         if (!saved.isConfigured) {
             isConnected = false
-            connectionStatus = "URL Cloudflare Worker belum diisi"
+            connectionStatus = tr("URL Cloudflare Worker belum diisi", "The Cloudflare Worker URL is empty")
             onResult(false, connectionStatus!!)
             return
         }
         isTestingConnection = true
-        connectionStatus = "Menguji koneksi Space..."
+        connectionStatus = tr("Menguji koneksi Space...", "Testing the Space connection...")
         scope.launch {
             val res = spaceClient.testHealth(saved)
             isTestingConnection = false
@@ -136,7 +136,7 @@ internal class GroupRoom(
                 onResult(true, okMsg)
             }.onFailure { err ->
                 isConnected = false
-                val msg = err.localizedMessage ?: "Gagal terhubung ke Cloudflare Space"
+                val msg = err.localizedMessage ?: tr("Gagal terhubung ke Cloudflare Space", "Could not connect to Cloudflare Space")
                 connectionStatus = msg
                 onResult(false, msg)
             }
@@ -204,7 +204,7 @@ internal class GroupRoom(
         }.onFailure { err ->
             if (initial) {
                 isConnected = false
-                errorMessage = err.localizedMessage ?: "Gagal memuat pesan Space"
+                errorMessage = err.localizedMessage ?: tr("Gagal memuat pesan Space", "Could not load Space messages")
             }
         }
     }
@@ -276,7 +276,7 @@ internal class GroupRoom(
         val resolver = context.contentResolver
         for (uri in uris) {
             if (current.size >= MAX_GROUP_ATTACHMENTS) {
-                warning = "Maksimal $MAX_GROUP_ATTACHMENTS lampiran per pesan."
+                warning = tr("Maksimal $MAX_GROUP_ATTACHMENTS lampiran per pesan.", "Up to $MAX_GROUP_ATTACHMENTS attachments per message.")
                 break
             }
             if (current.any { it.uri == uri }) continue
@@ -298,7 +298,7 @@ internal class GroupRoom(
                     }
             }
             if (size > MAX_ATTACHMENT_BYTES) {
-                warning = "Ukuran file maksimal 6 MB per lampiran ($name terlalu besar)."
+                warning = tr("Ukuran file maksimal 6 MB per lampiran ($name terlalu besar).", "Attachments can be up to 6 MB each ($name is too large).")
                 continue
             }
             val mime = resolver.getType(uri)?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
@@ -334,7 +334,7 @@ internal class GroupRoom(
     ) {
         if (isTranscribingVoice) return
         if (audioBytes.size < 512) {
-            onFinished("Rekaman terlalu pendek. Tahan atau bicara sedikit lebih lama.")
+            onFinished(tr("Rekaman terlalu pendek. Tahan atau bicara sedikit lebih lama.", "The recording is too short. Speak a little longer."))
             return
         }
         isTranscribingVoice = true
@@ -351,10 +351,10 @@ internal class GroupRoom(
                     appendDictatedText(text)
                     onFinished(null)
                 } else {
-                    onFinished("Suara tidak terdengar jelas, coba ulangi.")
+                    onFinished(tr("Suara tidak terdengar jelas, coba ulangi.", "The recording was not clear. Try again."))
                 }
             }.onFailure { err ->
-                onFinished(err.localizedMessage ?: "Gagal mengubah suara menjadi teks.")
+                onFinished(err.localizedMessage ?: tr("Gagal mengubah suara menjadi teks.", "Could not turn the recording into text."))
             }
         }
     }
@@ -409,7 +409,7 @@ internal class GroupRoom(
         val activeConfig = config
         scope.launch {
             spaceClient.deleteMessage(activeConfig, message.id).onFailure { err ->
-                errorMessage = err.localizedMessage ?: "Gagal menghapus pesan"
+                errorMessage = err.localizedMessage ?: tr("Gagal menghapus pesan", "Could not delete the message")
                 refreshNow()
             }
         }
@@ -457,7 +457,7 @@ internal class GroupRoom(
                 lastMessageId = 0L
                 errorMessage = null
             }.onFailure { err ->
-                errorMessage = err.localizedMessage ?: "Gagal membersihkan room"
+                errorMessage = err.localizedMessage ?: tr("Gagal membersihkan room", "Could not clear the room")
             }
         }
     }
@@ -472,11 +472,11 @@ internal class GroupRoom(
     }
 
     fun send(context: Context): String? {
-        if (isSending) return "Sedang mengirim pesan..."
+        if (isSending) return tr("Sedang mengirim pesan...", "A message is already being sent...")
 
         val rawInput = draft.trim()
         val attachedItems = pendingAttachments.toList()
-        if (rawInput.isEmpty() && attachedItems.isEmpty()) return "Tulis pesan atau lampirkan file terlebih dahulu."
+        if (rawInput.isEmpty() && attachedItems.isEmpty()) return tr("Tulis pesan atau lampirkan file terlebih dahulu.", "Write a message or attach a file first.")
 
         val explicitRecipients = resolvedSelectedMembers()
         val dispatchTargets = if (explicitRecipients.isNotEmpty()) {
@@ -488,7 +488,7 @@ internal class GroupRoom(
         val replyTarget = replyingTo
         val mentionHandles = explicitRecipients.map { it.mention }
         val effectiveInput = rawInput.ifEmpty {
-            if (attachedItems.size == 1) "Tolong periksa file lampiran ini." else "Tolong periksa ${attachedItems.size} file lampiran ini."
+            if (attachedItems.size == 1) tr("Tolong periksa file lampiran ini.", "Please check this attached file.") else tr("Tolong periksa ${attachedItems.size} file lampiran ini.", "Please check these ${attachedItems.size} attached files.")
         }
         val bodyText = buildString {
             val missingPrefix = explicitRecipients
@@ -544,7 +544,7 @@ internal class GroupRoom(
                 draft = rawInput
                 pendingAttachments = attachedItems
                 replyingTo = replyTarget
-                errorMessage = "Gagal membaca file lampiran (pastikan ukuran <= 6 MB)."
+                errorMessage = tr("Gagal membaca file lampiran (pastikan ukuran <= 6 MB).", "Could not read the attachment (it must be 6 MB or smaller).")
                 return@launch
             }
 
@@ -580,7 +580,7 @@ internal class GroupRoom(
                 draft = rawInput
                 pendingAttachments = attachedItems
                 replyingTo = replyTarget
-                errorMessage = err.localizedMessage ?: "Gagal mengirim pesan ke Space"
+                errorMessage = err.localizedMessage ?: tr("Gagal mengirim pesan ke Space", "Could not send the message to Space")
             }
         }
         return null
@@ -597,11 +597,11 @@ internal class GroupRoom(
             0 -> null
             1 -> {
                 val only = activeMembers.first()
-                statusByAccount[only.account.id] ?: "${only.account.label} sedang menjawab..."
+                statusByAccount[only.account.id] ?: tr("${only.account.label} sedang menjawab...", "${only.account.label} is answering...")
             }
             else -> {
                 val names = activeMembers.joinToString(", ") { it.account.label }
-                "Berjalan paralel (${activeMembers.size} akun): $names"
+                tr("Berjalan paralel (${activeMembers.size} akun): $names", "Running in parallel (${activeMembers.size} accounts): $names")
             }
         }
     }
@@ -624,7 +624,7 @@ internal class GroupRoom(
 
             for (member in targets) {
                 if (!member.hasSavedCookie) {
-                    failures.add("${member.account.label} belum login di muse.ai")
+                    failures.add(tr("${member.account.label} belum login di muse.ai", "${member.account.label} is not signed in to muse.ai"))
                 } else {
                     readyTargets.add(member)
                 }
@@ -640,9 +640,9 @@ internal class GroupRoom(
             readyTargets.forEach { member ->
                 activeTurnCounts.computeIfAbsent(member.account.id) { AtomicInteger(0) }.incrementAndGet()
                 val initialStatus = if (!fromSender.isNullOrBlank()) {
-                    "Estafet $fromSender -> ${member.account.label}..."
+                    tr("Estafet $fromSender -> ${member.account.label}...", "Handing over $fromSender -> ${member.account.label}...")
                 } else {
-                    "Bangun..."
+                    tr("Bangun...", "Waking up...")
                 }
                 statusByAccount[member.account.id] = initialStatus
             }
@@ -667,7 +667,7 @@ internal class GroupRoom(
                                         attachments = attachments,
                                         onProgress = { status ->
                                             val labeledStatus = if (!fromSender.isNullOrBlank()) {
-                                                "Estafet: $status"
+                                                tr("Estafet: $status", "Handover: $status")
                                             } else {
                                                 status
                                             }
@@ -704,7 +704,7 @@ internal class GroupRoom(
                                                     }
                                                     lastMessageId = maxOf(lastMessageId, savedReply.id)
                                                 }.onFailure { err ->
-                                                    val clean = err.localizedMessage?.takeIf { it.isNotBlank() } ?: "gagal simpan ke Space"
+                                                    val clean = err.localizedMessage?.takeIf { it.isNotBlank() } ?: tr("gagal simpan ke Space", "could not save to Space")
                                                     failures.add(
                                                         if (clean.contains("DNS") || clean.contains("koneksi", ignoreCase = true) || clean.contains("jaringan", ignoreCase = true)) {
                                                             clean
@@ -734,7 +734,7 @@ internal class GroupRoom(
                                             }
                                         }.onFailure { err ->
                                             if (err is CancellationException) throw err
-                                            failures.add(err.localizedMessage ?: "${member.account.label} gagal menjawab")
+                                            failures.add(err.localizedMessage ?: tr("${member.account.label} gagal menjawab", "${member.account.label} could not answer"))
                                         }
                                     }
                                 }

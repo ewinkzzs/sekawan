@@ -1,5 +1,7 @@
 package com.museai.container
 
+import com.museai.container.ui.DeskMood
+import com.museai.container.ui.deskState
 import com.museai.container.ui.AccountSort
 import com.museai.container.ui.MuseAccount
 import com.museai.container.ui.MuseUsageQuota
@@ -56,6 +58,31 @@ class LogicTest {
         assertEquals("baru saja", formatRelativeTime(now + 5000, now))
         assertEquals("59 menit lalu", formatRelativeTime(now - 59 * 60_000L, now))
         assertEquals("2 hari lalu", formatRelativeTime(now - 49 * 3_600_000L, now))
+    }
+
+    @Test fun readsResetTimes() {
+        fun at(y: Int, m: Int, d: Int, h: Int, min: Int) =
+            java.util.GregorianCalendar(y, m - 1, d, h, min).timeInMillis
+        val read = at(2026, 12, 27, 9, 0)
+        assertEquals(at(2027, 1, 1, 7, 30), TokenReset.parse("Jan 1, 7:30 AM", read))
+        assertEquals(at(2026, 12, 29, 20, 0), TokenReset.parse("Dec 29 at 8:00 PM", read))
+        assertEquals(at(2026, 12, 29, 0, 0), TokenReset.parse("December 29, 12 AM", read))
+        assertEquals(at(2026, 12, 29, 18, 5), TokenReset.parse("Dec 29, 18:05", read))
+        assertEquals("a day without a time counts as its end", at(2026, 12, 30, 23, 59), TokenReset.parse("Dec 30", read))
+        assertEquals(read + 3 * 3_600_000L, TokenReset.parse("in 3 hours", read))
+        listOf("", "soon", "Monday", "Foo 3").forEach { assertNull(it, TokenReset.parse(it, read)) }
+        assertNull(TokenReset.parse("Jan 1", 0))
+        assertEquals("the exact time wins", 5_000L, TokenReset.resetTime(MuseUsageQuota(weeklyResetText = "Jan 1", weeklyResetsAtMs = 5_000L, syncedAtEpochMs = read)))
+    }
+
+    @Test fun deskShowsWhatTheAccountIsDoing() {
+        val now = 1_000_000L
+        assertEquals(DeskMood.WORKING, deskState(acc("a", 100).copy(pendingApprovalsCount = 1), true, now).mood)
+        assertEquals(DeskMood.ASKING, deskState(acc("a", 10).copy(pendingApprovalsCount = 1, unreadCount = 2), false, now).mood)
+        assertEquals(DeskMood.NEWS, deskState(acc("a", 10).copy(unreadCount = 2), false, now).mood)
+        assertEquals(DeskMood.READY, deskState(acc("a", 10), false, now).mood)
+        assertEquals(DeskMood.ASLEEP, deskState(acc("a", 100), false, now).mood)
+        assertEquals(DeskMood.ASLEEP, deskState(acc("a", 10, expired = true), true, now).mood)
     }
 
     @Test fun warmLimitFollowsRam() {

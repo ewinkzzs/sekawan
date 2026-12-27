@@ -36,6 +36,8 @@ import com.museai.container.ui.AccountStatus
 import com.museai.container.ui.AccentPreset
 import com.museai.container.ui.HomeActions
 import com.museai.container.ui.HomeScreen
+import com.museai.container.ui.LockScreen
+import com.museai.container.ui.weeklyLeft
 import com.museai.container.ui.HomeState
 import com.museai.container.ui.LinkAccountContent
 import com.museai.container.ui.MuseSheet
@@ -67,6 +69,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAvatarAccountId: String? = null
     private lateinit var seenReplies: SeenReplies
+    private lateinit var appLock: AppLock
     private val pendingReplies = mutableMapOf<String, Job>()
     private var isOnScreen = false
     private var startUrl: Pair<String, String>? = null
@@ -89,9 +92,9 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
             }
             if (savedPath != null) {
                 updateAccountField(targetId) { it.copy(avatarPath = savedPath) }
-                Toast.makeText(this@MainActivity, "Avatar diperbarui", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, tr("Avatar diperbarui", "Photo updated"), Toast.LENGTH_SHORT).show()
             } else {
-                Toast.makeText(this@MainActivity, "Gagal memuat gambar", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, tr("Gagal memuat gambar", "Could not load the image"), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -134,6 +137,9 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     private var downloadError by mutableStateOf<String?>(null)
     private var downloadedApkFile by mutableStateOf<File?>(null)
     private var backgroundMonitorEnabled by mutableStateOf(true)
+    private var resetAlerts by mutableStateOf(true)
+    private var officeEnabled by mutableStateOf(true)
+    private var showOffice by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -142,6 +148,9 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
         val appPrefs = AppPrefs.of(this)
         accountSort = AccountSort.fromId(appPrefs.getString(AppPrefs.SORT, null))
         themeMode = ThemeMode.fromId(appPrefs.getString(AppPrefs.THEME, null))
+        resetAlerts = appPrefs.getBoolean(AppPrefs.RESET_ALERTS, true)
+        officeEnabled = appPrefs.getBoolean(AppPrefs.OFFICE, true)
+        appLock = AppLock(this).also { it.applyPrivacy() }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val ram = android.app.ActivityManager.MemoryInfo()
         val activityManager = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
@@ -182,7 +191,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
         if (!webViewManager.isMultiProfileSupported) {
             Toast.makeText(
                 this,
-                "WebView perangkat tidak mendukung Multi-Profile terisolasi.",
+                tr("WebView perangkat tidak mendukung Multi-Profile terisolasi.", "This phone's WebView does not support separate profiles."),
                 Toast.LENGTH_LONG
             ).show()
         }
@@ -226,7 +235,10 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                             .alpha(0.01f)
                     )
 
-                    if (activeAccount == null) {
+                    if (appLock.isLocked) {
+                        BackHandler { moveTaskToBack(true) }
+                        LockScreen(onUnlock = appLock::unlock)
+                    } else if (activeAccount == null) {
                     BackHandler {
                         when {
                             showAddSheet -> showAddSheet = false
@@ -242,7 +254,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                             groupRoom.activeDispatchAccountIds.isNotEmpty() -> {
                                 Toast.makeText(
                                     this@MainActivity,
-                                    "Berjalan di latar agar balasan Muse tetap masuk",
+                                    tr("Berjalan di latar agar balasan Muse tetap masuk", "Still running, so Muse replies keep arriving"),
                                     Toast.LENGTH_SHORT
                                 ).show()
                                 moveTaskToBack(true)
@@ -255,7 +267,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                                     lastHomeBackPressedMs = now
                                     Toast.makeText(
                                         this@MainActivity,
-                                        "Tekan kembali sekali lagi untuk keluar",
+                                        tr("Tekan kembali sekali lagi untuk keluar", "Press back again to exit"),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 }
@@ -285,7 +297,13 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                                 isDownloading = isDownloadingUpdate,
                                 progress = downloadProgress,
                                 message = downloadError ?: updateStatusMessage
-                            )
+                            ),
+                            language = Lang.current,
+                            appLock = appLock.isEnabled,
+                            resetAlerts = resetAlerts,
+                            officeEnabled = officeEnabled,
+                            showOffice = showOffice,
+                            answeringIds = groupRoom.activeDispatchAccountIds
                         ),
                         actions = homeActions,
                         groupRoomContent = {
@@ -303,9 +321,9 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                             val draft = MuseAccount(
                                 id = "draft",
                                 label = accountRepository.nextSuggestedLabel(accounts),
-                                accentId = AccentPreset.entries[accounts.size % AccentPreset.entries.size].id
+                                accentId = AccentPreset.entries[(accounts.size + 1) % AccentPreset.entries.size].id
                             )
-                            AccountEditorContent("Tambah akun", "Tambah dan login", draft) { label, accentId, iconId, _ ->
+                            AccountEditorContent(tr("Tambah akun", "Add account"), tr("Tambah dan login", "Add and sign in"), draft) { label, accentId, iconId, _ ->
                                 showAddSheet = false
                                 createAndOpenAccount(label, accentId, iconId)
                             }
@@ -330,7 +348,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                                 onUsageSyncFailed = {
                                     Toast.makeText(
                                         this@MainActivity,
-                                        "Pastikan akun sudah login di muse.ai untuk sync kuota.",
+                                        tr("Pastikan akun sudah login di muse.ai untuk sync kuota.", "Sign in to muse.ai on this account to read its tokens."),
                                         Toast.LENGTH_SHORT
                                     ).show()
                                 },
@@ -369,7 +387,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                 }
 
                     val link = incomingLink
-                    if (link != null && accounts.isNotEmpty()) {
+                    if (link != null && accounts.isNotEmpty() && !appLock.isLocked) {
                         MuseSheet(onDismiss = { incomingLink = null }) {
                             LinkAccountContent(MuseLinks.isInvite(link), accounts) {
                                 incomingLink = null
@@ -426,13 +444,42 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
             openSettings(Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         },
         testNotification = {
-            accounts.firstOrNull()?.let { ReplyNotifier.reply(this, it, "Notifikasi berfungsi. Ketuk untuk membuka akun ini.") }
-                ?: Toast.makeText(this, "Tambah akun dulu", Toast.LENGTH_SHORT).show()
+            accounts.firstOrNull()?.let { ReplyNotifier.reply(this, it, tr("Notifikasi berfungsi. Ketuk untuk membuka akun ini.", "Notifications work. Tap to open this account.")) }
+                ?: Toast.makeText(this, tr("Tambah akun dulu", "Add an account first"), Toast.LENGTH_SHORT).show()
         },
         openNetwork = { openAccountAt(it, MuseLinks.NETWORK_URL) },
         pasteInvite = { pasteInvite() },
         checkUpdate = { checkForAppUpdate(manual = true) },
-        installUpdate = { startOrInstallUpdate() }
+        installUpdate = { startOrInstallUpdate() },
+        changeLanguage = {
+            Lang.set(this, it)
+            updateStatusMessage = null
+            // Android keeps the channel names it was given last.
+            ReplyNotifier.ensureChannels(this)
+            ReplyWatchService.sync(this)
+            dailyActivity = accountRepository.loadRecentDailyActivity()
+        },
+        changeAppLock = { enabled ->
+            if (appLock.hasScreenLock) {
+                appLock.changeEnabled(enabled)
+            } else {
+                Toast.makeText(
+                    this,
+                    tr("Pasang PIN atau sidik jari di Setelan Android dulu", "Set a PIN or fingerprint in Android Settings first"),
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        },
+        changeResetAlerts = { enabled ->
+            resetAlerts = enabled
+            appPrefs().edit().putBoolean(AppPrefs.RESET_ALERTS, enabled).apply()
+            TokenReset.sync(this, accounts)
+        },
+        changeOffice = { enabled ->
+            officeEnabled = enabled
+            appPrefs().edit().putBoolean(AppPrefs.OFFICE, enabled).apply()
+        },
+        showOffice = { showOffice = it }
     )
 
     override val loadedAccountIds: Set<String>
@@ -464,11 +511,11 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     private fun receiveLink(text: String?) {
         val link = MuseLinks.find(text)
         when {
-            link == null -> Toast.makeText(this, "Tidak ada tautan undangan muse.ai", Toast.LENGTH_SHORT).show()
+            link == null -> Toast.makeText(this, tr("Tidak ada tautan undangan muse.ai", "No muse.ai invite link found"), Toast.LENGTH_SHORT).show()
             accounts.isEmpty() -> {
                 // Kept until the first account exists, then offered.
                 incomingLink = link
-                Toast.makeText(this, "Tambah akun dulu untuk membuka tautan ini", Toast.LENGTH_LONG).show()
+                Toast.makeText(this, tr("Tambah akun dulu untuk membuka tautan ini", "Add an account first to open this link"), Toast.LENGTH_LONG).show()
             }
             else -> incomingLink = link
         }
@@ -565,7 +612,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
 
     private fun openSettings(intent: Intent) {
         runCatching { startActivity(intent) }.onFailure {
-            Toast.makeText(this, "Buka lewat Setelan Android", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, tr("Buka lewat Setelan Android", "Open it from Android Settings"), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -581,8 +628,20 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        appLock.onStart()
+    }
+
+    override fun onStop() {
+        appLock.onStop()
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        appLock.onResume()
+        TokenReset.sync(this, accounts)
         isOnScreen = true
         refreshNotificationState()
         val currentId = activeAccountId
@@ -858,7 +917,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
             if (item.id == account.id) {
                 item.copy(
                     status = AccountStatus.NEW,
-                    lastOpenedText = "Sesi direset",
+                    lastOpenedText = tr("Sesi direset", "Session cleared"),
                     usageQuota = null,
                     sessionExpired = false,
                     detectedName = null,
@@ -896,6 +955,12 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
         }
         accounts = updated
         accountRepository.saveAccounts(updated)
+        TokenReset.sync(this, updated)
+        // No reset time was known, so no alarm could announce this one.
+        val cameBack = target.weeklyLeft == 0 && (normalized.weeklyUsedPercent ?: 100) < 100
+        if (cameBack && resetAlerts && !isViewing(accountId) && previous?.let(TokenReset::resetTime) == null) {
+            ReplyNotifier.tokensReset(this, target)
+        }
 
         if (showToast) {
             val parts = buildList {
@@ -905,7 +970,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
             val suffix = if (parts.isNotEmpty()) ": $parts" else ""
             Toast.makeText(
                 this,
-                "Kuota ${target.label} tersimpan$suffix",
+                tr("Kuota ${target.label} tersimpan$suffix", "${target.label} tokens saved$suffix"),
                 Toast.LENGTH_SHORT
             ).show()
         }
@@ -987,21 +1052,21 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
         isCheckingUpdate = true
         lastUpdateCheckElapsedMs = SystemClock.elapsedRealtime()
         if (manual) {
-            updateStatusMessage = "Memeriksa rilis terbaru di GitHub..."
+            updateStatusMessage = tr("Memeriksa rilis terbaru di GitHub...", "Checking GitHub for a new release...")
         }
         lifecycleScope.launch {
             when (val result = GitHubUpdateManager.checkForUpdate(installedVersion)) {
                 is UpdateCheckResult.Available -> {
                     availableUpdate = result.info
-                    updateStatusMessage = "Update v${result.info.latestVersion} tersedia"
+                    updateStatusMessage = tr("Update v${result.info.latestVersion} tersedia", "Update v${result.info.latestVersion} is available")
                 }
                 is UpdateCheckResult.UpToDate -> {
                     availableUpdate = null
-                    updateStatusMessage = "Sudah versi terbaru (v${result.currentVersion})"
+                    updateStatusMessage = tr("Sudah versi terbaru (v${result.currentVersion})", "Up to date (v${result.currentVersion})")
                     if (manual) {
                         Toast.makeText(
                             this@MainActivity,
-                            "Sekawan sudah versi terbaru (v${result.currentVersion})",
+                            tr("Sekawan sudah versi terbaru (v${result.currentVersion})", "Sekawan is up to date (v${result.currentVersion})"),
                             Toast.LENGTH_SHORT
                         ).show()
                     }
@@ -1042,7 +1107,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                 downloadedApkFile = apkFile
                 GitHubUpdateManager.installApk(this@MainActivity, apkFile)
             }.onFailure { err ->
-                downloadError = err.localizedMessage ?: "Gagal mengunduh file APK"
+                downloadError = err.localizedMessage ?: tr("Gagal mengunduh file APK", "Could not download the APK")
             }
         }
     }

@@ -72,11 +72,11 @@ internal class SpaceWebViewBridge(
         onProgress: (String) -> Unit
     ): Result<String> {
         val account = member.account
-        onProgress("Membangunkan ${account.label}...")
+        onProgress(tr("Membangunkan ${account.label}...", "Waking up ${account.label}..."))
 
         val webView = withContext(Dispatchers.Main) {
             prepareAccountWebView(account)
-        } ?: return Result.failure(IllegalStateException("Gagal menyiapkan WebView untuk ${account.label}"))
+        } ?: return Result.failure(IllegalStateException(tr("Gagal menyiapkan WebView untuk ${account.label}", "Could not prepare ${account.label}")))
 
         // Wake Chromium compositor + muse.ai VM/focus immediately in background
         pokeWebView(webView)
@@ -85,12 +85,12 @@ internal class SpaceWebViewBridge(
         val readyState = awaitComposerReady(webView, account.label, onProgress)
         if (readyState == ComposerState.LOGIN_REQUIRED) {
             return Result.failure(
-                IllegalStateException("${account.label} belum login di muse.ai. Buka tab Akun untuk login dulu.")
+                IllegalStateException(tr("${account.label} belum login di muse.ai. Buka tab Akun untuk login dulu.", "${account.label} is not signed in to muse.ai. Sign in from the Accounts tab first."))
             )
         }
         if (readyState != ComposerState.READY) {
             return Result.failure(
-                IllegalStateException("Halaman chat ${account.label} belum siap. Coba buka akun sekali lalu ulangi.")
+                IllegalStateException(tr("Halaman chat ${account.label} belum siap. Coba buka akun sekali lalu ulangi.", "The ${account.label} chat page is not ready. Open the account once, then try again."))
             )
         }
 
@@ -114,19 +114,19 @@ internal class SpaceWebViewBridge(
         )
 
         if (attachments.isNotEmpty()) {
-            onProgress("Melampirkan ${attachments.size} file ke ${account.label}...")
+            onProgress(tr("Melampirkan ${attachments.size} file ke ${account.label}...", "Attaching ${attachments.size} files to ${account.label}..."))
         } else {
-            onProgress("Mengirim ke ${account.label}...")
+            onProgress(tr("Mengirim ke ${account.label}...", "Sending to ${account.label}..."))
         }
         val submitted = submitPrompt(webView, prompt, attachments)
         if (!submitted) {
             return Result.failure(
-                IllegalStateException("Gagal mengirim pesan ke kotak chat ${account.label}.")
+                IllegalStateException(tr("Gagal mengirim pesan ke kotak chat ${account.label}.", "Could not send the message to the ${account.label} chat."))
             )
         }
 
         // 4. Wait for assistant reply to stream and stabilize while keeping background WebView awake
-        onProgress("${account.label} sedang menjawab...")
+        onProgress(tr("${account.label} sedang menjawab...", "${account.label} is answering..."))
         val cleanMarker = latestUserText
             .lineSequence()
             .map { it.replace(Regex("[*_`#>]+"), "").trim() }
@@ -141,7 +141,7 @@ internal class SpaceWebViewBridge(
             userMessageMarker = cleanMarker,
             onStillThinking = { sec ->
                 if (sec >= 8) {
-                    onProgress("${account.label} memproses (${sec}d)...")
+                    onProgress(tr("${account.label} memproses (${sec}d)...", "${account.label} is working (${sec}s)..."))
                 }
             }
         )
@@ -151,7 +151,7 @@ internal class SpaceWebViewBridge(
         } else {
             Result.failure(
                 IllegalStateException(
-                    "${account.label}: balasan belum terbaca. Cek halaman Muse akun ini."
+                    tr("${account.label}: balasan belum terbaca. Cek halaman Muse akun ini.", "${account.label}: the reply could not be read. Check this account's Muse page.")
                 )
             )
         }
@@ -186,7 +186,7 @@ internal class SpaceWebViewBridge(
                     pokeWebView(webView)
                 }
                 if (attempt == 10) {
-                    onProgress("Memuat muse.ai untuk $label...")
+                    onProgress(tr("Memuat muse.ai untuk $label...", "Loading muse.ai for $label..."))
                 }
             }
             delay(250L)
@@ -488,7 +488,7 @@ internal class SpaceWebViewBridge(
             } else {
                 appendLine("Ini giliran estafet terakhir, berikan jawaban penutup yang tuntas tanpa men-tag anggota lain.")
             }
-            append("Balas di Group Room sebagai ${member.account.label} dengan penjelasan hasil yang substantif.")
+            append("Balas di Group Room sebagai ${member.account.label} dengan penjelasan hasil yang substantif.${tr("", " Reply in the language of the latest message.")}")
         }
     }
 

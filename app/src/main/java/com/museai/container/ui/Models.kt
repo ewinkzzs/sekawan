@@ -2,31 +2,37 @@ package com.museai.container.ui
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
+import com.museai.container.tr
 
-enum class AccountStatus(val label: String) {
-    ACTIVE("Aktif"),
-    NEW("Baru")
-}
+enum class AccountStatus { ACTIVE, NEW }
 
-enum class HomeTab(val label: String) {
-    ACCOUNTS("Akun"),
-    GROUP_ROOM("Grup"),
-    NETWORK("Network"),
-    MONITOR("Sesi"),
-    SETTINGS("Setelan")
+enum class HomeTab {
+    ACCOUNTS, GROUP_ROOM, NETWORK, MONITOR, SETTINGS;
+
+    val label: String
+        get() = when (this) {
+            ACCOUNTS -> tr("Akun", "Accounts")
+            GROUP_ROOM -> tr("Grup", "Group")
+            NETWORK -> "Network"
+            MONITOR -> tr("Sesi", "Sessions")
+            SETTINGS -> tr("Setelan", "Settings")
+        }
 }
 
 enum class AccentPreset(
     val id: String,
-    val label: String,
+    private val indonesian: String,
+    private val english: String,
     val color: Color
 ) {
-    ORANGE("emerald", "Oranye", Color(0xFFC2410C)),
-    TEAL("mint", "Hijau", Color(0xFF15803D)),
-    CYAN("cyan", "Biru", Color(0xFF2563EB)),
-    LAVENDER("lavender", "Ungu", Color(0xFF6D4AE6)),
-    PINK("coral", "Rose", Color(0xFFBE3A78)),
-    YELLOW("amber", "Ochre", Color(0xFF8F5600));
+    ORANGE("emerald", "Oranye", "Orange", Color(0xFFC2410C)),
+    TEAL("mint", "Hijau", "Green", Color(0xFF15803D)),
+    CYAN("cyan", "Biru", "Blue", Color(0xFF2563EB)),
+    LAVENDER("lavender", "Ungu", "Purple", Color(0xFF6D4AE6)),
+    PINK("coral", "Merah muda", "Pink", Color(0xFFBE3A78)),
+    YELLOW("amber", "Oker", "Ochre", Color(0xFF8F5600));
+
+    val label: String get() = tr(indonesian, english)
 
     companion object {
         fun fromId(id: String): AccentPreset =
@@ -36,15 +42,18 @@ enum class AccentPreset(
 
 enum class AvatarIconPreset(
     val id: String,
-    val label: String
+    private val indonesian: String,
+    private val english: String
 ) {
-    INITIALS("initials", "Inisial"),
-    PERSON("person", "Profil"),
-    HEADPHONES("headphones", "Audio"),
-    WORK("work", "Kerja"),
-    CODE("code", "Kode"),
-    FACE("face", "Santai"),
-    BOLT("bolt", "Cepat");
+    INITIALS("initials", "Inisial", "Initials"),
+    PERSON("person", "Profil", "Profile"),
+    HEADPHONES("headphones", "Audio", "Audio"),
+    WORK("work", "Kerja", "Work"),
+    CODE("code", "Kode", "Code"),
+    FACE("face", "Santai", "Casual"),
+    BOLT("bolt", "Cepat", "Fast");
+
+    val label: String get() = tr(indonesian, english)
 
     companion object {
         fun fromId(id: String?): AvatarIconPreset =
@@ -57,6 +66,8 @@ data class MuseUsageQuota(
     val planName: String = "",
     val weeklyUsedPercent: Int? = null,
     val weeklyResetText: String = "",
+    /** Exact reset time when muse.ai reports one, otherwise 0. */
+    val weeklyResetsAtMs: Long = 0L,
     val additionalUsedPercent: Int? = null,
     val additionalLeftText: String = "",
     val additionalPermanent: Boolean = false,

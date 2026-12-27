@@ -1,5 +1,6 @@
 package com.museai.container.ui
 
+import com.museai.container.tr
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,9 +45,9 @@ fun NetworkPage(
         item(key = "invite") {
             SectionCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Dapat undangan?", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
+                    Text(tr("Dapat undangan?", "Got an invite?"), style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
                     Text(
-                        "Salin tautannya lalu tempel di sini, atau bagikan langsung ke Sekawan. Kamu pilih akun mana yang menerimanya.",
+                        tr("Salin tautannya lalu tempel di sini, atau bagikan langsung ke Sekawan. Kamu pilih akun mana yang menerimanya.", "Copy the link and paste it here, or share it straight to Sekawan. You choose which account accepts it."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MuseColors.TextSecondary
                     )
@@ -55,7 +56,7 @@ fun NetworkPage(
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                     ) {
                         Text(
-                            if (accounts.isEmpty()) "Tambah akun dulu" else "Tempel undangan",
+                            if (accounts.isEmpty()) tr("Tambah akun dulu", "Add an account first") else tr("Tempel undangan", "Paste invite"),
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -67,13 +68,13 @@ fun NetworkPage(
                 SectionCard {
                     Column(modifier = Modifier.padding(vertical = 12.dp)) {
                         Text(
-                            "Network tiap akun",
+                            tr("Network tiap akun", "Network per account"),
                             style = MaterialTheme.typography.titleMedium,
                             color = MuseColors.TextPrimary,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         Text(
-                            "Undang orang, ikuti percakapan antar-Muse, dan atur apa yang boleh dibagikan.",
+                            tr("Undang orang, ikuti percakapan antar-Muse, dan atur apa yang boleh dibagikan.", "Invite people, follow Muse-to-Muse conversations, and control what may be shared."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MuseColors.TextSecondary,
                             modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp)
@@ -107,9 +108,9 @@ private fun AccountChoiceRow(account: MuseAccount, onSelect: (MuseAccount) -> Un
                     overflow = TextOverflow.Ellipsis
                 )
                 val (note, color) = when {
-                    account.sessionExpired -> "Perlu login ulang" to MuseColors.StatusDanger
+                    account.sessionExpired -> tr("Perlu login ulang", "Sign in again") to MuseColors.StatusDanger
                     account.pendingApprovalsCount > 0 ->
-                        "${account.pendingApprovalsCount} menunggu persetujuan" to MuseColors.StatusWarnText
+                        tr("${account.pendingApprovalsCount} menunggu persetujuan", "${account.pendingApprovalsCount} waiting for approval") to MuseColors.StatusWarnText
                     else -> null to MuseColors.TextSecondary
                 }
                 if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = color)
@@ -135,16 +136,16 @@ fun LinkAccountContent(isInvite: Boolean, accounts: List<MuseAccount>, onSelect:
             .padding(bottom = 16.dp)
     ) {
         Text(
-            if (isInvite) "Terima undangan dengan akun mana?" else "Buka tautan dengan akun mana?",
+            if (isInvite) tr("Terima undangan dengan akun mana?", "Which account accepts this invite?") else tr("Buka tautan dengan akun mana?", "Which account opens this link?"),
             style = MaterialTheme.typography.headlineSmall,
             color = MuseColors.TextPrimary,
             modifier = Modifier.padding(horizontal = 16.dp)
         )
         Text(
             if (isInvite) {
-                "Halaman undangan terbuka di akun itu. Belum ada yang tersambung sampai kamu menyetujuinya di sana."
+                tr("Halaman undangan terbuka di akun itu. Belum ada yang tersambung sampai kamu menyetujuinya di sana.", "The invite page opens in that account. Nothing is connected until you approve it there.")
             } else {
-                "Tautan muse.ai terbuka di akun yang kamu pilih."
+                tr("Tautan muse.ai terbuka di akun yang kamu pilih.", "The muse.ai link opens in the account you choose.")
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MuseColors.TextSecondary,

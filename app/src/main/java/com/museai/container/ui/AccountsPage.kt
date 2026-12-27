@@ -1,9 +1,9 @@
 package com.museai.container.ui
 
+import com.museai.container.tr
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.platform.LocalDensity
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.museai.container.R
+import com.museai.container.TokenReset
 
 private const val SEARCH_THRESHOLD = 6
 
@@ -97,8 +98,8 @@ fun AccountsPage(
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 330.dp),
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 100.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "header", span = fullSpan) {
@@ -109,18 +110,18 @@ fun AccountsPage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(start = 4.dp, top = 12.dp, bottom = 6.dp),
+                            .padding(start = 8.dp, top = 12.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "Akun",
+                                tr("Akun", "Accounts"),
                                 style = MaterialTheme.typography.headlineSmall.copy(fontSize = 28.sp, lineHeight = 34.sp),
                                 color = MuseColors.TextPrimary
                             )
                             if (accounts.isNotEmpty()) {
                                 Text(
-                                    "$readyCount dari ${accounts.size} akun masih punya token",
+                                    tr("$readyCount dari ${accounts.size} akun masih punya token", "$readyCount of ${accounts.size} accounts have tokens left"),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MuseColors.TextSecondary
                                 )
@@ -129,13 +130,14 @@ fun AccountsPage(
                         if (updateVersion != null) {
                             HeaderIconButton(
                                 Icons.Rounded.SystemUpdate,
-                                "Versi $updateVersion tersedia",
+                                tr("Versi $updateVersion tersedia", "Version $updateVersion available"),
                                 onOpenUpdate,
+                                MuseColors.InkOnAccent,
                                 MuseColors.Accent
                             )
                         }
                         if (accounts.size >= SEARCH_THRESHOLD) {
-                            HeaderIconButton(Icons.Rounded.Search, "Cari akun", { searching = true })
+                            HeaderIconButton(Icons.Rounded.Search, tr("Cari akun", "Search accounts"), { searching = true }, container = MuseColors.SurfaceWhite)
                         }
                     }
                 }
@@ -157,7 +159,7 @@ fun AccountsPage(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (query.isBlank()) "Semua akun" else "${visible.size} hasil",
+                            if (query.isBlank()) tr("Semua akun", "All accounts") else tr("${visible.size} hasil", "${visible.size} results"),
                             style = MaterialTheme.typography.titleMedium,
                             color = MuseColors.TextPrimary,
                             modifier = Modifier.weight(1f)
@@ -177,7 +179,7 @@ fun AccountsPage(
                 if (visible.isEmpty()) {
                     item(key = "no_result", span = fullSpan) {
                         Text(
-                            "Tidak ada akun bernama \"$query\".",
+                            tr("Tidak ada akun bernama \"$query\".", "No account named \"$query\"."),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MuseColors.TextSecondary,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp)
@@ -190,23 +192,16 @@ fun AccountsPage(
         if (accounts.isNotEmpty()) {
             Surface(
                 onClick = onAddAccount,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = MuseColors.Accent,
                 contentColor = MuseColors.InkOnAccent,
-                shadowElevation = 6.dp,
+                shadowElevation = 4.dp,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 56.dp)
-                        .padding(start = 16.dp, end = 20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = null)
-                    Text("Tambah akun", style = MaterialTheme.typography.labelLarge)
+                Box(modifier = Modifier.size(60.dp), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.Add, tr("Tambah akun", "Add account"), modifier = Modifier.size(28.dp))
                 }
             }
         }
@@ -218,15 +213,15 @@ private fun RecommendedCard(account: MuseAccount, onOpen: () -> Unit) {
     val left = account.weeklyLeft ?: 0
     Surface(
         onClick = onOpen,
-        shape = RoundedCornerShape(24.dp),
-        color = account.accentColor,
-        contentColor = Color.White,
+        shape = RoundedCornerShape(28.dp),
+        color = MuseColors.Hero,
+        contentColor = MuseColors.OnHero,
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Token terbanyak", style = MaterialTheme.typography.bodyMedium)
+                    Text(tr("Token terbanyak", "Most tokens left"), style = MaterialTheme.typography.bodyMedium, color = MuseColors.OnHeroSoft)
                     Text(
                         account.label,
                         style = MaterialTheme.typography.headlineSmall,
@@ -239,16 +234,17 @@ private fun RecommendedCard(account: MuseAccount, onOpen: () -> Unit) {
                     style = MaterialTheme.typography.displaySmall.copy(fontSize = 44.sp, lineHeight = 48.sp)
                 )
             }
-            QuotaBar(left, Color.White, height = 8.dp, track = Color.Black.copy(alpha = 0.22f))
+            QuotaBar(left, MuseColors.HeroBar, height = 8.dp, track = Color.White.copy(alpha = 0.18f))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     accountStatusLine(account),
                     style = MaterialTheme.typography.bodyMedium,
+                    color = MuseColors.OnHeroSoft,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Surface(shape = CircleShape, color = Color.White, contentColor = account.accentColor) {
+                Surface(shape = CircleShape, color = Color.White, contentColor = Color(0xFF1B1D21)) {
                     Row(
                         modifier = Modifier
                             .heightIn(min = 40.dp)
@@ -256,7 +252,7 @@ private fun RecommendedCard(account: MuseAccount, onOpen: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("Buka", style = MaterialTheme.typography.labelLarge)
+                        Text(tr("Buka", "Open"), style = MaterialTheme.typography.labelLarge)
                         Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -275,27 +271,26 @@ private fun AccountRow(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
-    val left = account.weeklyLeft
+    val left = account.weeklyLeft.takeUnless { TokenReset.hasPassed(account, System.currentTimeMillis()) }
     val level = account.quotaLevel
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(24.dp),
         color = MuseColors.SurfaceWhite,
-        border = BorderStroke(1.dp, MuseColors.BorderSubtle),
         modifier = modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .combinedClickable(
-                    onClickLabel = "Buka ${account.label}",
-                    onLongClickLabel = "Kelola ${account.label}",
+                    onClickLabel = tr("Buka ${account.label}", "Open ${account.label}"),
+                    onLongClickLabel = tr("Kelola ${account.label}", "Manage ${account.label}"),
                     onLongClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onMore()
                     },
                     onClick = onOpen
                 )
-                .heightIn(min = 76.dp)
-                .padding(start = 14.dp, top = 12.dp, bottom = 12.dp),
+                .heightIn(min = 84.dp)
+                .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AccountAvatar(account = account, size = 44.dp, showLiveDot = isWarm)
@@ -332,7 +327,7 @@ private fun AccountRow(
             }
             if (left != null && !account.sessionExpired) {
                 Text(
-                    if (left == 0) "Habis" else "$left%",
+                    if (left == 0) tr("Habis", "Empty") else "$left%",
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp),
                     color = if (level == QuotaLevel.OK) MuseColors.TextPrimary else quotaColor(level),
                     textAlign = TextAlign.End,
@@ -342,7 +337,7 @@ private fun AccountRow(
             }
             HeaderIconButton(
                 Icons.Rounded.MoreVert,
-                "Kelola ${account.label}",
+                tr("Kelola ${account.label}", "Manage ${account.label}"),
                 onMore,
                 MuseColors.TextMuted
             )
@@ -364,7 +359,7 @@ private fun SortMenu(sort: AccountSort, onSortChange: (AccountSort) -> Unit) {
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = "Urutkan",
+                    contentDescription = tr("Urutkan", "Sort"),
                     tint = MuseColors.TextSecondary,
                     modifier = Modifier.size(18.dp)
                 )
@@ -380,7 +375,7 @@ private fun SortMenu(sort: AccountSort, onSortChange: (AccountSort) -> Unit) {
                 DropdownMenuItem(
                     text = { Text(option.label, color = MuseColors.TextPrimary) },
                     trailingIcon = {
-                        if (option == sort) Icon(Icons.Rounded.Check, "Dipilih", tint = MuseColors.Accent)
+                        if (option == sort) Icon(Icons.Rounded.Check, tr("Dipilih", "Selected"), tint = MuseColors.Accent)
                     },
                     onClick = {
                         expanded = false
@@ -400,15 +395,15 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onClose:
         value = query,
         onValueChange = onQueryChange,
         singleLine = true,
-        placeholder = { Text("Cari nama akun", color = MuseColors.TextMuted) },
+        placeholder = { Text(tr("Cari nama akun", "Search by name"), color = MuseColors.TextMuted) },
         leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MuseColors.TextMuted) },
-        trailingIcon = { HeaderIconButton(Icons.Rounded.Close, "Tutup pencarian", onClose) },
-        shape = RoundedCornerShape(18.dp),
+        trailingIcon = { HeaderIconButton(Icons.Rounded.Close, tr("Tutup pencarian", "Close search"), onClose) },
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
             .padding(top = 12.dp, bottom = 6.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(24.dp))
             .focusRequester(focus)
     )
 }
@@ -427,16 +422,16 @@ private fun EmptyAccounts(onAdd: () -> Unit) {
             contentDescription = null,
             modifier = Modifier.size(width = 220.dp, height = 112.dp)
         )
-        Text("Belum ada akun", style = MaterialTheme.typography.headlineSmall, color = MuseColors.TextPrimary)
+        Text(tr("Belum ada akun", "No accounts yet"), style = MaterialTheme.typography.headlineSmall, color = MuseColors.TextPrimary)
         Text(
-            "Tiap akun punya login sendiri yang tidak saling tercampur.",
+            tr("Tiap akun punya login sendiri yang tidak saling tercampur.", "Each account keeps its own sign-in, fully separate."),
             style = MaterialTheme.typography.bodyMedium,
             color = MuseColors.TextSecondary,
             textAlign = TextAlign.Center
         )
         PillButton(onClick = onAdd, modifier = Modifier.padding(top = 8.dp)) {
             Icon(Icons.Rounded.Add, null)
-            Text("Tambah akun pertama", style = MaterialTheme.typography.labelLarge)
+            Text(tr("Tambah akun pertama", "Add your first account"), style = MaterialTheme.typography.labelLarge)
         }
     }
 }
