@@ -4,8 +4,6 @@
   <p><strong>Banyak akun muse.ai di satu HP Android, tiap akun dengan login terpisah.</strong></p>
 </div>
 
-Turunan dari Muse Multi, [peraja/muse-multi](https://github.com/peraja/muse-multi) v1.4.7 (MIT). Tampilan ditulis ulang, inti multi-profil WebView dipertahankan.
-
 ## Unduh
 
 APK terbaru ada di [halaman rilis](https://github.com/ewinkzzs/sekawan/releases/latest). Setelah terpasang, versi berikutnya bisa dipasang dari **Setelan**, **Periksa pembaruan**.
@@ -39,7 +37,7 @@ Gambar dirender oleh tes dengan data contoh.
 
 ## Pemasangan
 
-Perlu Android 8.0 atau lebih baru. ID aplikasinya `com.musemulti.next`, jadi terpasang di samping Muse Multi asli dan menimpa versi 2.x sebelumnya tanpa menghapus login. Data dan login Muse Multi asli tidak ikut pindah: tambahkan akun dan login lagi.
+Perlu Android 8.0 atau lebih baru. ID aplikasinya `com.musemulti.next`, jadi versi baru menimpa versi 2.x sebelumnya tanpa menghapus login.
 
 ## Notifikasi
 

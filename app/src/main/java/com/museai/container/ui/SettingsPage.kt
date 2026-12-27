@@ -231,8 +231,8 @@ private fun VersionCard(state: HomeState, actions: HomeActions) {
             Text("Sekawan ${state.installedVersion}", style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
             Text(
                 tr(
-                    "Berdasarkan Muse Multi karya peraja, lisensi MIT. Bukan aplikasi resmi Meta.",
-                    "Based on Muse Multi by peraja, MIT license. Not an official Meta app."
+                    "Bukan aplikasi resmi Meta.",
+                    "Not an official Meta app."
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MuseColors.TextSecondary

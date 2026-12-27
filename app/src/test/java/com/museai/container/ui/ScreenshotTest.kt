@@ -48,7 +48,7 @@ class ScreenshotTest {
         warmAccountIds = setOf("1", "3"),
         telemetry = SampleData.telemetry,
         activity = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").zip(listOf(4, 7, 3, 9, 6, 0, 5)) { d, n -> DailyActivityPoint(d, n) },
-        installedVersion = "2.3.0"
+        installedVersion = "2.3.1"
     )
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
@@ -90,7 +90,7 @@ class ScreenshotTest {
     }
 
     @Test fun updateIdle() = shot("update_idle") {
-        HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = UpdateUiState(enabled = true, message = "Sudah versi terbaru (v2.3.0)")), HomeActions(), {})
+        HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = UpdateUiState(enabled = true, message = "Sudah versi terbaru (v2.3.1)")), HomeActions(), {})
     }
 
     @Test fun network() = shot("network") {
