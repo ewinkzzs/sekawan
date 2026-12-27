@@ -1,6 +1,9 @@
 package com.museai.container.ui
 
 import com.museai.container.SpaceMessage
+import com.museai.container.SpvMember
+import com.museai.container.SpvStep
+import com.museai.container.SpvTeam
 import com.museai.container.tr
 
 /** Which real screen of the app a step shows, and what is outlined on it. */
@@ -8,15 +11,18 @@ internal enum class GuideScene(val mark: String? = null) {
     ADD_ACCOUNT("add"),
     OPEN_ACCOUNT("open:studio"),
     MANAGE_ACCOUNT("manage:studio"),
-    MANAGE_SPV("manage:spv"),
     NETWORK_ACCOUNT("network:studio"),
-    NETWORK_SPV("network:spv"),
     NETWORK_WATCH("network:client"),
     ACCEPT_INVITE("network:studio"),
     BOTH_CONFIRM,
     CHAT,
     GROUP,
-    GROUP_RELAY
+    GROUP_RELAY,
+    SPV_START("spv"),
+    SPV_PEOPLE,
+    SPV_CONNECT,
+    SPV_RULES,
+    GROUP_SPV
 }
 
 /** [prompt] is text to paste into Muse; it is shown as a chat bubble with a copy button. */
@@ -25,7 +31,7 @@ internal class GuideStep(val title: String, val body: String, val scene: GuideSc
 internal enum class GuideTopic(val tab: HomeTab) {
     START(HomeTab.ACCOUNTS),
     NETWORK(HomeTab.NETWORK),
-    SPV(HomeTab.GROUP_ROOM),
+    SPV(HomeTab.NETWORK),
     GROUP(HomeTab.GROUP_ROOM);
 
     val title: String
@@ -96,35 +102,33 @@ internal enum class GuideTopic(val tab: HomeTab) {
 
             SPV -> listOf(
                 GuideStep(
-                    tr("Pilih akun SPV", "Choose the supervisor"),
-                    tr("Pakai akun dengan token paling banyak. Ketuk titik tiga dan ubah namanya jadi SPV. Peran ini kita beri lewat instruksi, bukan fitur resmi Meta.", "Use the account with the most tokens. Tap the three dots and rename it SPV. The role comes from your instructions; it is not an official Meta feature."),
-                    GuideScene.MANAGE_SPV
+                    tr("Mulai dari tab Network", "Start in the Network tab"),
+                    tr("Ketuk Jadikan satu akun SPV. Kamu memberi satu tugas, SPV membaginya ke akun lain. Peran ini diatur Sekawan lewat instruksi, bukan fitur resmi Meta.", "Tap Make one account the supervisor. You give one task and it shares the work. Sekawan sets this role up with instructions; it is not an official Meta feature."),
+                    GuideScene.SPV_START
                 ),
                 GuideStep(
-                    tr("Undang akun tim", "Invite the team accounts"),
-                    tr("Di tab Network, buka akun SPV. Buat satu tautan undangan untuk tiap akun tim, lalu salin.", "In the Network tab, open the SPV account. Create one invite link for each team account and copy it."),
-                    GuideScene.NETWORK_SPV
+                    tr("Pilih SPV dan timnya", "Choose the supervisor and team"),
+                    tr("Pakai akun dengan token paling banyak sebagai SPV, lalu centang akun yang jadi timnya.", "Use the account with the most tokens as supervisor, then tick the accounts on its team."),
+                    GuideScene.SPV_PEOPLE
                 ),
                 GuideStep(
-                    tr("Terima di akun tim", "Accept in the team account"),
-                    tr("Ketuk Tempel undangan, pilih akun tim, lalu setujui di kedua akun. Meta belum menjelaskan apakah akun milik satu orang boleh saling terhubung. Kalau ditolak, pakai cara Grup di langkah 6.", "Tap Paste invite, choose the team account, then confirm in both. Meta does not say whether one person's own accounts may connect. If it is refused, use Group in step 6."),
-                    GuideScene.ACCEPT_INVITE
+                    tr("Hubungkan satu per satu", "Connect them one by one"),
+                    tr("Sekawan meminta SPV membuat undangan dan membukanya di akun tim. Kamu yang menekan setuju di muse.ai. Kalau tautannya tidak muncul, buat di halaman Network SPV lalu tempel.", "Sekawan asks the supervisor for an invite and opens it in the team account. You press approve on muse.ai. If no link appears, create it on the supervisor's Network page and paste it."),
+                    GuideScene.SPV_CONNECT
                 ),
                 GuideStep(
-                    tr("Beri izin kerja", "Give permission to work"),
-                    tr("Kirim ini di chat tiap akun tim, supaya mereka bisa menerima tugas dan melapor.", "Send this in each team account's chat, so it can take tasks and report back."),
-                    GuideScene.CHAT,
-                    tr("Untuk koneksi dengan SPV, kamu boleh menerima tugas dan melaporkan kemajuan, hasil, dan kendalanya tanpa bertanya. Jangan bagikan data pribadi atau kata sandi. Tanya saya dulu sebelum mengirim, membeli, atau menghapus apa pun.", "For the connection with SPV, you may take tasks and report progress, results, and problems without asking. Do not share private data or passwords. Ask me before you send, buy, or delete anything.")
+                    tr("Atur izin", "Set permissions"),
+                    tr("Pilih apa yang boleh tanpa bertanya, baca pesannya, lalu kirim ke tim.", "Choose what is allowed without asking, read the message, then send it to the team."),
+                    GuideScene.SPV_RULES
                 ),
                 GuideStep(
-                    tr("Beri tugas ke SPV", "Give the supervisor a task"),
-                    tr("Kirim ini di chat akun SPV, lalu tulis tugasnya di akhir.", "Send this in the SPV account's chat, with your task at the end."),
-                    GuideScene.CHAT,
-                    tr("Kamu SPV saya. Pecah tugas berikut, bagikan ke Muse yang terhubung sesuai keahliannya, lalu pantau. Setelah selesai, kirim ringkasan hasil dan kendalanya ke saya. Tugasnya:", "You are my supervisor. Split the task below, hand the parts to the connected Muses that suit them, and follow up. When done, send me a summary of results and problems. The task:")
+                    tr("Beri tugas di Grup", "Give a task in Group"),
+                    tr("Biarkan Lewat SPV menyala dan tulis tugasnya. Statusnya berasal dari laporan SPV dan bisa keliru. Matikan Lewat SPV untuk bertanya ke semua akun seperti biasa.", "Leave Via supervisor on and write the task. The status is what the supervisor reports and can be wrong. Turn it off to ask every account as usual."),
+                    GuideScene.GROUP_SPV
                 ),
                 GuideStep(
-                    tr("Tanpa Network: lewat Grup", "Without Network: use Group"),
-                    tr("Di tab Grup, sebut @spv dan tulis tugasnya. Akun yang disebut SPV ikut menjawab otomatis, paling banyak 4 kali oper.", "In the Group tab, mention @spv and write the task. Accounts that SPV mentions answer on their own, for up to 4 handoffs."),
+                    tr("Akun yang belum terhubung", "Accounts not connected yet"),
+                    tr("SPV tetap bisa memberi mereka tugas dengan menyebut @nama di Grup. Mereka menjawab otomatis, paling banyak 4 kali oper.", "The supervisor can still give them work by writing @name in Group. They answer on their own, for up to 4 handoffs."),
                     GuideScene.GROUP_RELAY
                 )
             )
@@ -166,6 +170,22 @@ internal object GuideSamples {
     val team = listOf(studio, client, research)
     val teamWithSpv = listOf(spv) + team
     val pair = studio to client
+
+    private val signedIn = teamWithSpv.mapTo(HashSet()) { it.id }
+    val spvPeople = SpvUiState(signedInIds = signedIn)
+    val spvHalf = SpvUiState(
+        team = SpvTeam("spv", listOf(SpvMember("studio", SpvStep.CONNECTED, testedAtMs = 1L), SpvMember("client", SpvStep.ACCEPT), SpvMember("research"))),
+        signedInIds = signedIn
+    )
+
+    fun report(): List<SpaceMessage> = listOf(
+        SpaceMessage(1, "Anda", "user", tr("@spv siapkan promo akhir pekan", "@spv prepare the weekend promo"), listOf("spv"), System.currentTimeMillis()),
+        SpaceMessage(
+            2, "SPV", "agent",
+            tr("Tugas sudah dibagi lewat Network.\nSTATUS | Riset | selesai | harga pesaing\nSTATUS | Studio A | dikerjakan | naskah 15 detik", "The work is shared through Network.\nSTATUS | Riset | done | competitor prices\nSTATUS | Studio A | working | 15-second script"),
+            emptyList(), System.currentTimeMillis()
+        )
+    )
 
     fun handle(account: MuseAccount) = account.label.lowercase().replace(' ', '-')
 

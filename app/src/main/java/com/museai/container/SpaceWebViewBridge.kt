@@ -27,6 +27,21 @@ internal data class LocalAttachmentPayload(
     val base64Data: String
 )
 
+/** What the supervisor is told about its team: who it reaches through Muse Network and who only through the group. */
+internal data class SupervisedTeam(val connected: List<String>, val viaGroup: List<String>) {
+    fun brief(): String = buildString {
+        appendLine("Kamu SPV tim ini. Pecah tugas di atas menjadi bagian yang jelas, bagikan, pantau, lalu rangkum hasilnya.")
+        if (connected.isNotEmpty()) {
+            appendLine("Terhubung lewat Muse Network: ${connected.joinToString(", ")}. Kirim bagian mereka lewat Muse Network dan tunggu laporannya. Jangan menulis @nama untuk mereka.")
+        }
+        if (viaGroup.isNotEmpty()) {
+            appendLine("Belum terhubung lewat Network: ${viaGroup.joinToString(", ")}. Beri mereka tugas dengan menyebut @handle itu di jawabanmu.")
+        }
+        appendLine("Jangan mengarang laporan. Kalau anggota belum menjawab, tulis menunggu.")
+        appendLine("Di akhir jawaban, tulis satu baris biasa untuk tiap anggota yang mendapat tugas, persis seperti ini: STATUS | nama | selesai, dikerjakan, menunggu, atau gagal | keterangan singkat")
+    }
+}
+
 internal class SpaceWebViewBridge(
     private val prepareAccountWebView: (MuseAccount) -> WebView?
 ) {
@@ -69,9 +84,42 @@ internal class SpaceWebViewBridge(
         fromSender: String? = null,
         relayDepth: Int = 0,
         attachments: List<LocalAttachmentPayload> = emptyList(),
+        team: SupervisedTeam? = null,
         onProgress: (String) -> Unit
     ): Result<String> {
-        val account = member.account
+        val prompt = buildTurnPrompt(
+            member = member,
+            roomName = roomName,
+            allMembers = allMembers,
+            recentMessages = recentMessages,
+            latestUserText = latestUserText,
+            replyTo = replyTo,
+            fromSender = fromSender,
+            relayDepth = relayDepth,
+            attachments = attachments,
+            team = team
+        )
+
+        val marker = latestUserText
+            .lineSequence()
+            .map { it.replace(Regex("[*_`#>]+"), "").trim() }
+            .firstOrNull { it.length >= 6 }
+            ?.take(72)
+            ?: latestUserText.trim().take(72)
+        return converse(member.account, prompt, marker, attachments, onProgress).map { it.text }
+    }
+
+    /** Sends exactly [prompt] in the account's chat and waits for the finished reply. */
+    suspend fun ask(account: MuseAccount, prompt: String, onProgress: (String) -> Unit): Result<MuseAnswer> =
+        converse(account, prompt, marker = prompt.trim().take(72), attachments = emptyList(), onProgress = onProgress)
+
+    private suspend fun converse(
+        account: MuseAccount,
+        prompt: String,
+        marker: String,
+        attachments: List<LocalAttachmentPayload>,
+        onProgress: (String) -> Unit
+    ): Result<MuseAnswer> {
         onProgress(tr("Membangunkan ${account.label}...", "Waking up ${account.label}..."))
 
         val webView = withContext(Dispatchers.Main) {
@@ -80,6 +128,12 @@ internal class SpaceWebViewBridge(
 
         // Wake Chromium compositor + muse.ai VM/focus immediately in background
         pokeWebView(webView)
+
+        if (!leaveOneOffPage(webView)) {
+            return Result.failure(
+                IllegalStateException(tr("Halaman chat ${account.label} belum siap. Coba buka akun sekali lalu ulangi.", "The ${account.label} chat page is not ready. Open the account once, then try again."))
+            )
+        }
 
         // 1. Wait for muse.ai chat composer to appear
         val readyState = awaitComposerReady(webView, account.label, onProgress)
@@ -100,19 +154,6 @@ internal class SpaceWebViewBridge(
         val baselineAssistantCount = baselineJson?.optInt("assistantCount", 0) ?: 0
         val baselineLastAssistantText = baselineJson?.optString("lastAssistantText", "") ?: ""
 
-        // 3. Build compact group context prompt
-        val prompt = buildTurnPrompt(
-            member = member,
-            roomName = roomName,
-            allMembers = allMembers,
-            recentMessages = recentMessages,
-            latestUserText = latestUserText,
-            replyTo = replyTo,
-            fromSender = fromSender,
-            relayDepth = relayDepth,
-            attachments = attachments
-        )
-
         if (attachments.isNotEmpty()) {
             onProgress(tr("Melampirkan ${attachments.size} file ke ${account.label}...", "Attaching ${attachments.size} files to ${account.label}..."))
         } else {
@@ -125,20 +166,14 @@ internal class SpaceWebViewBridge(
             )
         }
 
-        // 4. Wait for assistant reply to stream and stabilize while keeping background WebView awake
+        // 3. Wait for assistant reply to stream and stabilize while keeping background WebView awake
         onProgress(tr("${account.label} sedang menjawab...", "${account.label} is answering..."))
-        val cleanMarker = latestUserText
-            .lineSequence()
-            .map { it.replace(Regex("[*_`#>]+"), "").trim() }
-            .firstOrNull { it.length >= 6 }
-            ?.take(72)
-            ?: latestUserText.trim().take(72)
         val reply = awaitAssistantReply(
             webView = webView,
             baselineUserCount = baselineUserCount,
             baselineAssistantCount = baselineAssistantCount,
             baselineLastAssistantText = baselineLastAssistantText,
-            userMessageMarker = cleanMarker,
+            userMessageMarker = marker,
             onStillThinking = { sec ->
                 if (sec >= 8) {
                     onProgress(tr("${account.label} memproses (${sec}d)...", "${account.label} is working (${sec}s)..."))
@@ -147,7 +182,7 @@ internal class SpaceWebViewBridge(
         )
 
         return if (!reply.isNullOrBlank()) {
-            Result.success(cleanReplyText(reply))
+            Result.success(MuseAnswer(cleanReplyText(reply), replyLinks(webView)))
         } else {
             Result.failure(
                 IllegalStateException(
@@ -155,6 +190,30 @@ internal class SpaceWebViewBridge(
                 )
             )
         }
+    }
+
+    /**
+     * An invite or Network page has no chat of its own, and a connection's box writes to the other Muse.
+     * Go back to the account's chat before anything is typed. False when that page would not go away.
+     */
+    private suspend fun leaveOneOffPage(webView: WebView): Boolean {
+        val leaving = withContext(Dispatchers.Main) {
+            MuseLinks.isOutsideChat(webView.url)
+        }
+        if (!leaving) return true
+        evalJson(webView, "(function(){window.__museLeaving=true;return JSON.stringify({ok:true});})();")
+        withContext(Dispatchers.Main) { webView.loadUrl(MuseAccount.MUSE_BASE_URL) }
+        repeat(60) {
+            delay(250L)
+            val state = evalJson(webView, "(function(){return JSON.stringify({left:!window.__museLeaving});})();")
+            if (state?.optBoolean("left", false) == true) return true
+        }
+        return false
+    }
+
+    private suspend fun replyLinks(webView: WebView): List<String> {
+        val array = evalJson(webView, REPLY_LINKS_JS)?.optJSONArray("links") ?: return emptyList()
+        return (0 until array.length()).map { array.optString(it) }.filter { it.isNotBlank() }
     }
 
     private enum class ComposerState { READY, LOGIN_REQUIRED, TIMEOUT }
@@ -444,7 +503,8 @@ internal class SpaceWebViewBridge(
         replyTo: SpaceMessage? = null,
         fromSender: String? = null,
         relayDepth: Int = 0,
-        attachments: List<LocalAttachmentPayload> = emptyList()
+        attachments: List<LocalAttachmentPayload> = emptyList(),
+        team: SupervisedTeam? = null
     ): String {
         val others = allMembers
             .filter { it.account.id != member.account.id }
@@ -483,7 +543,9 @@ internal class SpaceWebViewBridge(
             appendLine("Lakukan tindakan yang diminta sebelum membalas. Jangan berhenti pada rencana, konfirmasi, atau ringkasan cara mengerjakannya.")
             appendLine("Gunakan hanya informasi dan sumber yang jelas diperlukan untuk tugas tersebut. Jika tugas secara spesifik meminta memakai sidechat, memori, workspace, atau file tertentu, gunakan hanya konteks yang relevan dari sumber itu untuk menyelesaikannya. Jangan membuka atau mengungkap materi pribadi lain yang tidak diminta.")
             appendLine("Sesudah selesai, jelaskan dengan cukup rinci apa yang dikerjakan dan hasil konkretnya, termasuk file atau item yang dibuat/diubah, tanpa menyalin data pribadi yang tidak diperlukan. Jika tindakan benar-benar terhalang oleh izin, kebijakan akun, atau kemampuan Muse, jelaskan kendalanya dan langkah berikutnya; jangan mengaku selesai bila belum.")
-            if (relayDepth < 4) {
+            if (team != null) {
+                append(team.brief())
+            } else if (relayDepth < 4) {
                 appendLine("Jika perlu mengoper/estafet ke anggota lain di grup, sebut @handle mereka (contoh dari daftar anggota lain) agar sistem otomatis memanggil mereka.")
             } else {
                 appendLine("Ini giliran estafet terakhir, berikan jawaban penutup yang tuntas tanpa men-tag anggota lain.")
@@ -577,6 +639,16 @@ internal class SpaceWebViewBridge(
               return r.width > 0 && r.height > 0;
             }
         """
+
+        private val REPLY_LINKS_JS = """
+            (function() {
+              $QUERY_ASSISTANT_FN
+              var nodes = queryAssistantNodes();
+              var last = nodes[nodes.length - 1];
+              var links = last ? Array.prototype.map.call(last.querySelectorAll('a[href]'), function(a) { return a.href; }) : [];
+              return JSON.stringify({ links: links });
+            })();
+        """.trimIndent()
 
         private val WAKE_MUSE_JS = """
             (function() {

@@ -36,6 +36,8 @@ fun NetworkPage(
     onPasteInvite: () -> Unit,
     onAddAccount: () -> Unit,
     onOpenGuide: () -> Unit,
+    spv: SpvUiState,
+    spvActions: SpvActions,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -71,6 +73,9 @@ fun NetworkPage(
                     }
                 }
             }
+        }
+        if (spv.showCard && (accounts.size > 1 || spv.team != null)) {
+            item(key = "spv") { SpvCard(accounts, spv, spvActions) }
         }
         if (accounts.isNotEmpty()) {
             item(key = "accounts") {

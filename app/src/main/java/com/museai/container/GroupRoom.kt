@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger
 internal data class RoomMember(
     val account: MuseAccount,
     val mention: String,
-    val hasSavedCookie: Boolean
+    val hasSavedCookie: Boolean,
+    val isSupervisor: Boolean = false
 )
 
 internal data class PendingGroupAttachment(
@@ -47,6 +48,15 @@ internal class GroupRoom(
     private val webBridge: SpaceWebViewBridge? = null,
     private val onAccountTurnFinished: (String) -> Unit = {}
 ) {
+    private var connectedToSupervisor: Set<String> = emptySet()
+    private var teamIds: Set<String> = emptySet()
+
+    /** With a supervisor set up, a message that names nobody goes to it. Off means everyone answers, as before. */
+    var viaSupervisor by mutableStateOf(true)
+    val supervisor: RoomMember? get() = members.firstOrNull { it.isSupervisor && it.hasSavedCookie }
+    /** The supervisor, when the message being written would go to it alone. */
+    val leadingSupervisor: RoomMember? get() = supervisor?.takeIf { viaSupervisor && resolvedSelectedMembers().isEmpty() }
+
     var config by mutableStateOf(spaceClient.loadConfig())
         private set
     var members by mutableStateOf<List<RoomMember>>(emptyList())
@@ -104,8 +114,10 @@ internal class GroupRoom(
         return false
     }
 
-    fun syncAccounts(accounts: List<MuseAccount>, cookieAccountIds: Set<String>) {
-        val roster = buildRoomMembers(accounts, cookieAccountIds)
+    fun syncAccounts(accounts: List<MuseAccount>, cookieAccountIds: Set<String>, team: SpvTeam? = null) {
+        val roster = buildRoomMembers(accounts, cookieAccountIds, team?.supervisorId)
+        connectedToSupervisor = team?.connectedIds.orEmpty()
+        teamIds = team?.members?.mapTo(HashSet()) { it.accountId }.orEmpty()
         members = roster
         val validIds = roster.map { it.account.id }.toSet()
         selectedIds = selectedIds.intersect(validIds)
@@ -471,6 +483,71 @@ internal class GroupRoom(
         selectedIds = selectedIds - accountId
     }
 
+    /** Sends one prepared message to [account] outside the group, never at the same time as a group turn. */
+    suspend fun ask(account: MuseAccount, prompt: String): Result<MuseAnswer> {
+        val bridge = webBridge ?: return Result.failure(IllegalStateException(tr("Belum siap", "Not ready")))
+        val job = kotlinx.coroutines.currentCoroutineContext()[Job]
+        job?.let(activeDispatchJobs::add)
+        activeTurnCounts.computeIfAbsent(account.id) { AtomicInteger(0) }.incrementAndGet()
+        publishAggregateStatus()
+        try {
+            return accountMutexes.computeIfAbsent(account.id) { Mutex() }.withLock {
+                bridge.ask(account, prompt) { status ->
+                    statusByAccount[account.id] = status
+                    scope.launch(Dispatchers.Main) { publishAggregateStatus() }
+                }
+            }
+        } finally {
+            job?.let(activeDispatchJobs::remove)
+            markUnreadSuppressed(account.id, 5_000L)
+            withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
+                onAccountTurnFinished(account.id)
+                finishTurn(account.id)
+            }
+        }
+    }
+
+    private fun finishTurn(accountId: String) {
+        val remaining = activeTurnCounts[accountId]?.decrementAndGet() ?: 0
+        if (remaining <= 0) {
+            activeTurnCounts.remove(accountId)
+            statusByAccount.remove(accountId)
+        }
+        publishAggregateStatus()
+    }
+
+    private fun supervisedTeam(member: RoomMember, roster: List<RoomMember>): SupervisedTeam? {
+        if (!member.isSupervisor) return null
+        val team = roster.filter { it.account.id in teamIds }
+        if (team.isEmpty()) return null
+        val (connected, others) = team.partition { it.account.id in connectedToSupervisor }
+        return SupervisedTeam(
+            connected = connected.map { it.account.label },
+            viaGroup = others.filter { it.hasSavedCookie }.map { "${it.account.label} (@${it.mention})" }
+        )
+    }
+
+    /** Asks the supervisor where things stand. What the user is writing stays as it is. */
+    fun askReport(context: Context): String? {
+        val lead = supervisor ?: return tr("Akun SPV belum login.", "The supervisor account is not signed in.")
+        if (isSending) return null
+        val kept = Triple(draft, selectedIds, pendingAttachments)
+        val keptReply = replyingTo
+        draft = tr(
+            "Tanya kabar terbaru ke tiap anggota tim, lalu laporkan statusnya.",
+            "Ask each team member for an update, then report the status."
+        )
+        selectedIds = setOf(lead.account.id)
+        pendingAttachments = emptyList()
+        replyingTo = null
+        val problem = send(context)
+        draft = kept.first
+        selectedIds = kept.second
+        pendingAttachments = kept.third
+        replyingTo = keptReply
+        return problem
+    }
+
     fun send(context: Context): String? {
         if (isSending) return tr("Sedang mengirim pesan...", "A message is already being sent...")
 
@@ -478,7 +555,7 @@ internal class GroupRoom(
         val attachedItems = pendingAttachments.toList()
         if (rawInput.isEmpty() && attachedItems.isEmpty()) return tr("Tulis pesan atau lampirkan file terlebih dahulu.", "Write a message or attach a file first.")
 
-        val explicitRecipients = resolvedSelectedMembers()
+        val explicitRecipients = resolvedSelectedMembers().ifEmpty { listOfNotNull(leadingSupervisor) }
         val dispatchTargets = if (explicitRecipients.isNotEmpty()) {
             explicitRecipients
         } else {
@@ -577,9 +654,12 @@ internal class GroupRoom(
                     )
                 }
             }.onFailure { err ->
-                draft = rawInput
-                pendingAttachments = attachedItems
-                replyingTo = replyTarget
+                // Give the text back, unless something new is being written already.
+                if (draft.isEmpty()) {
+                    draft = rawInput
+                    pendingAttachments = attachedItems
+                    replyingTo = replyTarget
+                }
                 errorMessage = err.localizedMessage ?: tr("Gagal mengirim pesan ke Space", "Could not send the message to Space")
             }
         }
@@ -665,6 +745,7 @@ internal class GroupRoom(
                                         fromSender = fromSender,
                                         relayDepth = relayDepth,
                                         attachments = attachments,
+                                        team = supervisedTeam(member, roster),
                                         onProgress = { status ->
                                             val labeledStatus = if (!fromSender.isNullOrBlank()) {
                                                 tr("Estafet: $status", "Handover: $status")
@@ -683,7 +764,10 @@ internal class GroupRoom(
                                                 text = replyText,
                                                 roster = roster,
                                                 excludeAccountId = member.account.id
-                                            )
+                                            ).filterNot {
+                                                // These already got their part through Muse Network.
+                                                member.isSupervisor && it.account.id in connectedToSupervisor
+                                            }
                                             val existingPosted = messages.lastOrNull {
                                                 it.id > baselineIdForTurn &&
                                                     it.role == "agent" &&
@@ -742,12 +826,7 @@ internal class GroupRoom(
                                 markUnreadSuppressed(member.account.id, 5_000L)
                                 withContext(Dispatchers.Main) {
                                     onAccountTurnFinished(member.account.id)
-                                    val remaining = activeTurnCounts[member.account.id]?.decrementAndGet() ?: 0
-                                    if (remaining <= 0) {
-                                        activeTurnCounts.remove(member.account.id)
-                                        statusByAccount.remove(member.account.id)
-                                    }
-                                    publishAggregateStatus()
+                                    finishTurn(member.account.id)
                                 }
                             }
                         }
@@ -844,7 +923,8 @@ private fun extractMentionedMembers(
 
 private fun buildRoomMembers(
     accounts: List<MuseAccount>,
-    cookieAccountIds: Set<String>
+    cookieAccountIds: Set<String>,
+    supervisorId: String?
 ): List<RoomMember> {
     val used = mutableSetOf<String>()
     return accounts.map { account ->
@@ -858,7 +938,8 @@ private fun buildRoomMembers(
         RoomMember(
             account = account,
             mention = mention,
-            hasSavedCookie = account.id in cookieAccountIds
+            hasSavedCookie = account.id in cookieAccountIds,
+            isSupervisor = account.id == supervisorId
         )
     }
 }

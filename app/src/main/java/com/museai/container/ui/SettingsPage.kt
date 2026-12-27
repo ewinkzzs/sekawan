@@ -92,14 +92,14 @@ fun SettingsPage(state: HomeState, actions: HomeActions, onOpenGuide: () -> Unit
                             "Accounts open in memory are watched all the time. Others are checked every 15 minutes. Turn off to save battery."
                         ),
                         state.backgroundMonitor,
-                        actions.changeBackgroundMonitor
+                        onChange = actions.changeBackgroundMonitor
                     )
                     RowDivider()
                     ToggleRow(
                         tr("Kabari saat token reset", "Tell me when tokens reset"),
                         tr("Untuk akun yang tokennya habis.", "For accounts that ran out."),
                         state.resetAlerts,
-                        actions.changeResetAlerts
+                        onChange = actions.changeResetAlerts
                     )
                     if (state.backgroundMonitor || state.resetAlerts) {
                         if (!state.notifications.allowed) {
@@ -131,7 +131,7 @@ fun SettingsPage(state: HomeState, actions: HomeActions, onOpenGuide: () -> Unit
                         "Sekawan locks after 30 seconds away. The phone PIN works too."
                     ),
                     state.appLock,
-                    actions.changeAppLock
+                    onChange = actions.changeAppLock
                 )
             }
         }
@@ -144,7 +144,7 @@ fun SettingsPage(state: HomeState, actions: HomeActions, onOpenGuide: () -> Unit
                         "See each account at its desk in the Sessions tab. When off, it does not run at all."
                     ),
                     state.officeEnabled,
-                    actions.changeOffice
+                    onChange = actions.changeOffice
                 )
             }
         }
@@ -210,10 +210,10 @@ private fun PickerCard(title: String, picker: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, note: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         modifier = Modifier
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp)

@@ -323,9 +323,12 @@ private fun Scene(scene: GuideScene) {
     val withSpv = GuideSamples.teamWithSpv
     when (scene) {
         GuideScene.ADD_ACCOUNT, GuideScene.OPEN_ACCOUNT, GuideScene.MANAGE_ACCOUNT -> SampleHome(team, HomeTab.ACCOUNTS)
-        GuideScene.MANAGE_SPV -> SampleHome(withSpv, HomeTab.ACCOUNTS)
         GuideScene.NETWORK_ACCOUNT, GuideScene.NETWORK_WATCH -> SampleHome(team, HomeTab.NETWORK)
-        GuideScene.NETWORK_SPV -> SampleHome(withSpv, HomeTab.NETWORK)
+        GuideScene.SPV_START -> SampleHome(withSpv, HomeTab.NETWORK, SpvUiState())
+        GuideScene.SPV_PEOPLE -> SpvContent(SpvPage.PEOPLE, withSpv, GuideSamples.spvPeople, SpvActions())
+        GuideScene.SPV_CONNECT -> SpvContent(SpvPage.CONNECT, withSpv, GuideSamples.spvHalf, SpvActions())
+        GuideScene.SPV_RULES -> SpvContent(SpvPage.RULES, withSpv, GuideSamples.spvHalf, SpvActions())
+        GuideScene.GROUP_SPV -> SampleHome(withSpv, HomeTab.GROUP_ROOM) { GroupSample(withSpv, GuideSamples.report(), supervisorId = "spv") }
         GuideScene.ACCEPT_INVITE -> Column(
             Modifier
                 .fillMaxSize()
@@ -339,8 +342,14 @@ private fun Scene(scene: GuideScene) {
 }
 
 @Composable
-private fun SampleHome(accounts: List<MuseAccount>, tab: HomeTab, group: @Composable () -> Unit = {}) =
-    HomeScreen(remember(accounts, tab) { HomeState(accounts, tab) }, remember { HomeActions() }, group)
+private fun SampleHome(
+    accounts: List<MuseAccount>,
+    tab: HomeTab,
+    // Left out where a step points at an account below it, which would no longer fit in the picture.
+    spv: SpvUiState = SpvUiState(showCard = false),
+    group: @Composable () -> Unit = {}
+) =
+    HomeScreen(remember(accounts, tab) { HomeState(accounts, tab, spv = spv) }, remember { HomeActions() }, group)
 
 @Composable
 private fun ConnectionPicture() {

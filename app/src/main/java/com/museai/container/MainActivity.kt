@@ -42,6 +42,9 @@ import com.museai.container.ui.HomeState
 import com.museai.container.ui.LinkAccountContent
 import com.museai.container.ui.MuseSheet
 import com.museai.container.ui.NotificationState
+import com.museai.container.ui.SpvActions
+import com.museai.container.ui.SpvPage
+import com.museai.container.ui.SpvUiState
 import com.museai.container.ui.ThemeMode
 import com.museai.container.ui.UpdateUiState
 import com.museai.container.ui.DailyActivityPoint
@@ -140,6 +143,8 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     private var resetAlerts by mutableStateOf(true)
     private var officeEnabled by mutableStateOf(true)
     private var showOffice by mutableStateOf(false)
+    private lateinit var spvSetup: SpvSetup
+    private var spvPage by mutableStateOf<SpvPage?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -181,6 +186,21 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
             }
         )
         accounts = accountRepository.loadAccounts()
+        groupRoom.viaSupervisor = appPrefs.getBoolean(AppPrefs.VIA_SPV, true)
+        val spvStore = SpvStore(this)
+        spvSetup = SpvSetup(
+            scope = lifecycleScope,
+            initial = spvStore.load(accounts.mapTo(HashSet()) { it.id }),
+            save = { team ->
+                spvStore.save(team)
+                groupRoom.syncAccounts(accounts, cookieAccountIds, team)
+            },
+            label = { id -> accounts.firstOrNull { it.id == id }?.label.orEmpty() },
+            ask = { id, prompt ->
+                accounts.firstOrNull { it.id == id }?.let { groupRoom.ask(it, prompt) }
+                    ?: Result.failure(IllegalStateException(tr("Akun tidak ditemukan", "Account not found")))
+            }
+        )
         seenReplies = SeenReplies(this)
         ReplyWatchService.screen = this
         dailyActivity = accountRepository.loadRecentDailyActivity()
@@ -303,7 +323,15 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                             resetAlerts = resetAlerts,
                             officeEnabled = officeEnabled,
                             showOffice = showOffice,
-                            answeringIds = groupRoom.activeDispatchAccountIds
+                            answeringIds = groupRoom.activeDispatchAccountIds,
+                            spv = SpvUiState(
+                                team = spvSetup.team,
+                                page = spvPage,
+                                signedInIds = cookieAccountIds,
+                                busyId = spvSetup.busyId,
+                                busyText = groupRoom.dispatchStatus,
+                                errors = spvSetup.errors
+                            )
                         ),
                         actions = homeActions,
                         groupRoomContent = {
@@ -311,7 +339,8 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
                                 room = groupRoom,
                                 warmAccountIds = warmAccountIds,
                                 onOpenAccount = ::openAccount,
-                                onWakeAccount = ::warmGroupRoomAgent
+                                onWakeAccount = ::warmGroupRoomAgent,
+                                onViaSupervisor = ::sendViaSupervisor
                             )
                         }
                     )
@@ -479,8 +508,51 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
             officeEnabled = enabled
             appPrefs().edit().putBoolean(AppPrefs.OFFICE, enabled).apply()
         },
-        showOffice = { showOffice = it }
+        showOffice = { showOffice = it },
+        spv = SpvActions(
+            openPage = {
+                if (it != null && spvPage == null) refreshGroupRoom()
+                spvPage = it
+            },
+            setPeople = { supervisorId, memberIds -> spvSetup.setPeople(supervisorId, memberIds) },
+            setRules = { spvSetup.setRules(it) },
+            sendRules = {
+                spvSetup.sendRules { sent ->
+                    if (sent > 0) Toast.makeText(this, tr("Izin terkirim ke $sent akun", "Permissions sent to $sent accounts"), Toast.LENGTH_SHORT).show()
+                }
+            },
+            createInvite = { spvSetup.createInvite(it) },
+            pasteInvite = { id ->
+                val link = MuseLinks.find(clipboardText())
+                if (MuseLinks.isInvite(link)) spvSetup.useInvite(id, link!!)
+                else Toast.makeText(this, tr("Tidak ada tautan undangan muse.ai", "No muse.ai invite link found"), Toast.LENGTH_SHORT).show()
+            },
+            openInvite = { id ->
+                val link = spvSetup.team?.member(id)?.inviteLink
+                val account = accounts.firstOrNull { it.id == id }
+                if (account != null && !link.isNullOrEmpty()) openAccountAt(account, link)
+            },
+            accepted = { spvSetup.accepted(it) },
+            openSupervisorNetwork = {
+                accounts.firstOrNull { it.id == spvSetup.team?.supervisorId }?.let { openAccountAt(it, MuseLinks.NETWORK_URL) }
+            },
+            confirmed = { spvSetup.confirmed(it) },
+            test = { spvSetup.test(it) },
+            markConnected = { spvSetup.markConnected(it) },
+            restart = { spvSetup.restart(it) },
+            cancel = { spvSetup.cancel() },
+            disband = { spvSetup.disband() },
+            giveTask = {
+                sendViaSupervisor(true)
+                selectedHomeTab = HomeTab.GROUP_ROOM
+            }
+        )
     )
+
+    private fun sendViaSupervisor(on: Boolean) {
+        groupRoom.viaSupervisor = on
+        appPrefs().edit().putBoolean(AppPrefs.VIA_SPV, on).apply()
+    }
 
     override val loadedAccountIds: Set<String>
         get() = webViewManager.warmAccountIds
@@ -521,9 +593,11 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
         }
     }
 
-    private fun pasteInvite() {
+    private fun pasteInvite() = receiveLink(clipboardText())
+
+    private fun clipboardText(): String? {
         val clip = getSystemService(android.content.ClipboardManager::class.java)?.primaryClip
-        receiveLink(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString())
+        return clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
     }
 
     private fun openAccountAt(account: MuseAccount, url: String) {
@@ -684,7 +758,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     private fun refreshGroupRoom() {
         val cookies = webViewManager.accountsWithCookies(accounts.map { it.id })
         cookieAccountIds = cookies
-        groupRoom.syncAccounts(accounts, cookies)
+        groupRoom.syncAccounts(accounts, cookies, spvSetup.team)
     }
 
     private fun warmGroupRoomAgents() {
@@ -752,7 +826,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
             } else {
                 cookieAccountIds
             }
-            groupRoom.syncAccounts(accounts, detectedCookies)
+            groupRoom.syncAccounts(accounts, detectedCookies, spvSetup.team)
             if (checkCookies) {
                 dailyActivity = accountRepository.loadRecentDailyActivity()
             }
@@ -903,6 +977,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     }
 
     private fun resetAccountSession(account: MuseAccount) {
+        spvSetup.recheck(account.id)
         groupRoom.invalidate(account.id)
         seenReplies.forget(account.id)
         ReplyNotifier.clear(this, account.id)
@@ -977,6 +1052,7 @@ class MainActivity : ComponentActivity(), ReplyWatchService.Screen {
     }
 
     private fun deleteAccount(account: MuseAccount) {
+        spvSetup.forget(account.id)
         groupRoom.invalidate(account.id)
         seenReplies.forget(account.id)
         ReplyNotifier.clear(this, account.id)

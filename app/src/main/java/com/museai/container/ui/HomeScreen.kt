@@ -61,7 +61,8 @@ data class HomeState(
     val resetAlerts: Boolean = true,
     val officeEnabled: Boolean = true,
     val showOffice: Boolean = false,
-    val answeringIds: Set<String> = emptySet()
+    val answeringIds: Set<String> = emptySet(),
+    val spv: SpvUiState = SpvUiState()
 )
 
 /** Everything the home screens can ask the activity to do. */
@@ -92,7 +93,8 @@ class HomeActions(
     val changeAppLock: (Boolean) -> Unit = {},
     val changeResetAlerts: (Boolean) -> Unit = {},
     val changeOffice: (Boolean) -> Unit = {},
-    val showOffice: (Boolean) -> Unit = {}
+    val showOffice: (Boolean) -> Unit = {},
+    val spv: SpvActions = SpvActions()
 )
 
 private enum class AccountDialog { DETAIL, EDIT, RESET, DELETE }
@@ -122,6 +124,10 @@ fun HomeScreen(
                 actions.selectTab(it)
             }
         )
+        return
+    }
+    if (state.spv.page != null) {
+        SpvScreen(state.accounts, state.spv, actions.spv)
         return
     }
 
@@ -169,6 +175,8 @@ fun HomeScreen(
                         onOpenNetwork = actions.openNetwork,
                         onPasteInvite = actions.pasteInvite,
                         onAddAccount = actions.addAccount,
+                        spv = state.spv,
+                        spvActions = actions.spv,
                         onOpenGuide = {
                             guideTopic = GuideTopic.NETWORK
                             guideDirect = true

@@ -58,6 +58,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Pending
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.SupervisorAccount
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -118,6 +123,8 @@ import com.museai.container.GroupRoom
 import com.museai.container.PendingGroupAttachment
 import com.museai.container.RoomMember
 import com.museai.container.SpaceMessage
+import com.museai.container.SpvReport
+import com.museai.container.SpvStatus
 import com.museai.container.formatAttachmentSize
 import com.museai.container.tr
 import java.io.ByteArrayOutputStream
@@ -138,6 +145,7 @@ internal fun GroupRoomPage(
     warmAccountIds: Set<String>,
     onOpenAccount: (MuseAccount) -> Unit,
     onWakeAccount: (MuseAccount) -> Unit,
+    onViaSupervisor: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -411,6 +419,7 @@ internal fun GroupRoomPage(
     ) {
         GroupHeader(
             readyCount = readyMembers.size,
+            leader = room.supervisor?.takeIf { room.viaSupervisor }?.account?.label,
             onRefresh = if (room.config.isConfigured) ({ room.refreshNow() }) else null,
             onClear = if (room.messages.isNotEmpty()) ({ confirmClear = true }) else null
         )
@@ -441,6 +450,7 @@ internal fun GroupRoomPage(
             } else if (room.messages.isEmpty()) {
                 item(key = "empty_space") { EmptyGroup(room.members, onOpenAccount) }
             } else {
+                val lastReport = room.messages.lastOrNull { it.role == "agent" && it.sender == room.supervisor?.account?.label }?.id
                 items(room.messages, key = { it.id }) { msg ->
                     SwipeableReplyMessageItem(
                         message = msg,
@@ -457,6 +467,11 @@ internal fun GroupRoomPage(
                         },
                         onDeleteMessage = { room.deleteMessage(it) },
                         onResendMessage = { room.resendMessageToAgents(it) },
+                        onAskReport = if (msg.id == lastReport && room.activeDispatchAccountIds.isEmpty() && !room.isSending) {
+                            { localError = room.askReport(context) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.animateItem(
                             fadeInSpec = tween(160),
                             placementSpec = tween(180),
@@ -506,9 +521,16 @@ internal fun GroupRoomPage(
                         localError = null
                     }
                 )
-            } else if (readyMembers.isNotEmpty() && (composerFocused || selectedMembers.isNotEmpty())) {
+            } else if (readyMembers.isNotEmpty() && (composerFocused || selectedMembers.isNotEmpty() || room.supervisor != null)) {
                 val selected = selectedMembers.mapTo(HashSet()) { it.account.id }
-                RecipientRow(readyMembers, selected) { member ->
+                val lead = room.supervisor?.let {
+                    LeadChoice(on = room.leadingSupervisor != null) { on ->
+                        if (on) selectedMembers.forEach(room::removeSelectedMember)
+                        onViaSupervisor(on)
+                        localError = null
+                    }
+                }
+                RecipientRow(readyMembers, selected, lead) { member ->
                     if (member.account.id in selected) {
                         room.removeSelectedMember(member)
                     } else {
@@ -590,7 +612,7 @@ internal fun GroupRoomPage(
                                 ) {
                                     if (draftFieldValue.text.isEmpty()) {
                                         Text(
-                                            tr("Tulis pesan", "Write a message"),
+                                            if (room.leadingSupervisor != null) tr("Tulis tugas untuk SPV", "Write a task for the supervisor") else tr("Tulis pesan", "Write a message"),
                                             style = textStyle,
                                             color = MuseColors.TextMuted,
                                             maxLines = 1
@@ -660,7 +682,7 @@ internal fun GroupRoomPage(
 }
 
 @Composable
-private fun GroupHeader(readyCount: Int, onRefresh: (() -> Unit)?, onClear: (() -> Unit)?) {
+private fun GroupHeader(readyCount: Int, leader: String? = null, onRefresh: (() -> Unit)?, onClear: (() -> Unit)?) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier
@@ -675,7 +697,9 @@ private fun GroupHeader(readyCount: Int, onRefresh: (() -> Unit)?, onClear: (() 
                 color = MuseColors.TextPrimary
             )
             Text(
-                if (readyCount == 0) {
+                if (leader != null) {
+                    tr("Dipimpin $leader", "Led by $leader")
+                } else if (readyCount == 0) {
                     tr("Belum ada akun yang login", "No account is signed in yet")
                 } else {
                     tr("$readyCount akun siap menjawab", "$readyCount accounts ready to answer")
@@ -832,15 +856,38 @@ private fun MentionList(
     }
 }
 
-/** Who answers. Nothing selected means everyone who is signed in. */
+private class LeadChoice(val on: Boolean, val onChange: (Boolean) -> Unit)
+
+/** Who answers. Nothing selected means the supervisor when it leads, otherwise everyone who is signed in. */
 @Composable
-private fun RecipientRow(members: List<RoomMember>, selected: Set<String>, onToggle: (RoomMember) -> Unit) {
+private fun RecipientRow(members: List<RoomMember>, selected: Set<String>, lead: LeadChoice?, onToggle: (RoomMember) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (lead != null) {
+            Surface(
+                shape = CircleShape,
+                color = if (lead.on) MuseColors.Accent else MuseColors.SurfaceWhite,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .toggleable(value = lead.on, role = Role.Switch, onValueChange = lead.onChange)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val ink = if (lead.on) MuseColors.InkOnAccent else MuseColors.TextPrimary
+                    Icon(Icons.Rounded.SupervisorAccount, null, tint = ink, modifier = Modifier.size(20.dp))
+                    Text(tr("Lewat SPV", "Via supervisor"), style = MaterialTheme.typography.labelLarge, color = ink, maxLines = 1)
+                }
+            }
+        }
         members.forEach { member ->
             val on = member.account.id in selected
             val container by animateColorAsState(
@@ -1065,6 +1112,7 @@ private fun SwipeableReplyMessageItem(
     onSwipeTagOnly: (SpaceMessage) -> Unit,
     onDeleteMessage: (SpaceMessage) -> Unit,
     onResendMessage: (SpaceMessage) -> Unit,
+    onAskReport: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val density = LocalDensity.current
@@ -1168,7 +1216,8 @@ private fun SwipeableReplyMessageItem(
                 members = members,
                 onReplyClick = { onSwipeReply(message) },
                 onDeleteClick = { onDeleteMessage(message) },
-                onResendClick = if (message.role != "agent") ({ onResendMessage(message) }) else null
+                onResendClick = if (message.role != "agent") ({ onResendMessage(message) }) else null,
+                onAskReport = onAskReport
             )
         }
     }
@@ -1181,19 +1230,22 @@ private fun SpaceMessageBubble(
     members: List<RoomMember>,
     onReplyClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    onResendClick: (() -> Unit)? = null
+    onResendClick: (() -> Unit)? = null,
+    onAskReport: (() -> Unit)? = null
 ) {
     var menuOpen by remember(message.id) { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val clipboard = LocalClipboardManager.current
     val isUser = message.role != "agent"
-    val account = remember(members, message.sender) {
+    val sender = remember(members, message.sender) {
         members.firstOrNull {
             it.account.label.equals(message.sender, ignoreCase = true) ||
                 it.mention.equals(message.sender, ignoreCase = true)
-        }?.account
+        }
     }
-    val body = remember(message.text) { emphasizeMentions(message.text) }
+    val account = sender?.account
+    val (plain, report) = remember(message.text, isUser) { if (isUser) message.text to emptyList() else SpvReport.parse(message.text) }
+    val body = remember(plain) { emphasizeMentions(plain) }
     val time = remember(message.createdAt) {
         if (message.createdAt > 0L) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(message.createdAt)) else ""
     }
@@ -1258,14 +1310,30 @@ private fun SpaceMessageBubble(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
+                            if (sender?.isSupervisor == true) {
+                                Surface(shape = CircleShape, color = MuseColors.Accent) {
+                                    Text(tr("SPV", "Lead"), style = MaterialTheme.typography.labelMedium, color = MuseColors.InkOnAccent, modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp))
+                                }
+                            }
                             Text(time, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MuseColors.TextMuted)
                         }
                     }
-                    Text(
-                        body,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
-                        color = if (isUser) Color.White else MuseColors.TextPrimary
-                    )
+                    if (body.isNotEmpty()) {
+                        Text(
+                            body,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                            color = if (isUser) Color.White else MuseColors.TextPrimary
+                        )
+                    }
+                    report.forEach { StatusLine(it) }
+                    if (report.isNotEmpty()) {
+                        Text(tr("Menurut laporan SPV", "As reported by the supervisor"), style = MaterialTheme.typography.bodySmall, color = MuseColors.TextSecondary)
+                    }
+                    if (onAskReport != null) {
+                        PillButton(onAskReport, container = MuseColors.SurfaceSoft, contentColor = MuseColors.TextPrimary, modifier = Modifier.padding(top = 6.dp)) {
+                            Text(tr("Minta laporan", "Ask for a report"), style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                     if (isUser) {
                         Text(time, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Normal), color = MuseColors.UserBubbleMeta)
                     }
@@ -1296,15 +1364,32 @@ private fun SpaceMessageBubble(
     }
 }
 
+@Composable
+private fun StatusLine(status: SpvStatus) {
+    val (icon, tint, word) = when (status.state) {
+        SpvStatus.State.DONE -> Triple(Icons.Rounded.CheckCircle, MuseColors.StatusLive, tr("Selesai", "Done"))
+        SpvStatus.State.WORKING -> Triple(Icons.Rounded.Pending, MuseColors.StatusInfo, tr("Dikerjakan", "Working"))
+        SpvStatus.State.WAITING -> Triple(Icons.Rounded.Schedule, MuseColors.StatusWarn, tr("Menunggu", "Waiting"))
+        SpvStatus.State.FAILED -> Triple(Icons.Rounded.Error, MuseColors.StatusDanger, tr("Gagal", "Failed"))
+    }
+    Row(modifier = Modifier.padding(vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(20.dp))
+        Column {
+            Text(status.name, style = MaterialTheme.typography.titleSmall, color = MuseColors.TextPrimary)
+            Text(if (status.note.isEmpty()) word else "$word: ${status.note}", style = MaterialTheme.typography.bodySmall, color = MuseColors.TextSecondary)
+        }
+    }
+}
+
 /** The group as it looks with these messages, for the guide. */
 @Composable
-internal fun GroupSample(accounts: List<MuseAccount>, messages: List<SpaceMessage>) {
-    val members = remember(accounts) { accounts.map { RoomMember(it, GuideSamples.handle(it), hasSavedCookie = true) } }
+internal fun GroupSample(accounts: List<MuseAccount>, messages: List<SpaceMessage>, supervisorId: String? = null) {
+    val members = remember(accounts) { accounts.map { RoomMember(it, GuideSamples.handle(it), hasSavedCookie = true, isSupervisor = it.id == supervisorId) } }
     Column(
         modifier = Modifier.padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        GroupHeader(members.size, onRefresh = {}, onClear = {})
+        GroupHeader(members.size, leader = members.firstOrNull { it.isSupervisor }?.account?.label, onRefresh = {}, onClear = {})
         messages.forEach { message ->
             SwipeableReplyMessageItem(message, members, {}, {}, {}, {})
         }

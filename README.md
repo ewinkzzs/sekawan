@@ -30,6 +30,8 @@ Gambar dirender oleh tes dengan data contoh.
 | Tanya beberapa akun sekaligus | Tab **Grup**, ketik `@` |
 | Buka Muse Network sebuah akun | Tab **Network**, ketuk akunnya |
 | Terima undangan Muse Network | Salin tautannya, lalu tab **Network**, **Tempel undangan**. Bisa juga bagikan tautannya ke Sekawan |
+| Jadikan satu akun SPV yang membagi tugas ke akun lain | Tab **Network**, **Jadikan satu akun SPV** |
+| Beri tugas lewat SPV, atau tanya semua akun | Tab **Grup**, nyalakan atau matikan **Lewat SPV** |
 | Lihat akun bekerja di mejanya | Tab **Sesi**, **Kantor**. Bisa dimatikan di **Setelan** |
 | Balas, salin, atau hapus pesan grup | Ketuk pesannya |
 | Belajar memakai Network, SPV, atau Grup | Tab **Setelan**, **Panduan** |
@@ -56,6 +58,8 @@ Kalau notifikasi telat, buka **Setelan**, **Izinkan jalan di latar**. Pembaca ba
 ## Muse Network
 
 Koneksi, percakapan antar-Muse, dan izin berbagi tetap diatur di halaman Network muse.ai. Aplikasi ini membuka halaman itu per akun dan meneruskan undangan ke akun yang kamu pilih.
+
+SPV adalah peran yang diatur aplikasi ini, bukan fitur Meta. Aplikasi meminta Muse akun SPV membuat undangan, mengetes koneksi, dan membagi tugas lewat chat. Persetujuan koneksi selalu kamu tekan sendiri di muse.ai. Status anggota tim berasal dari laporan SPV.
 
 ## Data
 

@@ -149,6 +149,8 @@ internal object AppPrefs {
     const val THEME = "theme_mode"
     const val LANGUAGE = "language"
     const val OFFICE = "virtual_office"
+    const val SPV_TEAM = "spv_team"
+    const val VIA_SPV = "group_via_spv"
     const val APP_LOCK = "app_lock"
     const val RESET_ALERTS = "token_reset_alerts"
     const val RESETS_ANNOUNCED = "token_resets_announced"

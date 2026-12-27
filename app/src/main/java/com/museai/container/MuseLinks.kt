@@ -24,6 +24,9 @@ internal object MuseLinks {
     /** Pages worth visiting once, never worth restoring as "the last chat". */
     fun isOneOff(url: String?): Boolean = isInvite(url) || path(url) == "/connections"
 
+    /** Pages where a typed message would be lost or would reach another Muse. */
+    fun isOutsideChat(url: String?): Boolean = isOneOff(url) || matches(url, listOf("/connection-space/"))
+
     private fun matches(url: String?, prefixes: List<String>): Boolean {
         val path = path(url) ?: return false
         return prefixes.any { path.startsWith(it) && (path.length > it.length || !it.endsWith("/")) }
