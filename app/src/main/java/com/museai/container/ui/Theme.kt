@@ -161,6 +161,7 @@ val MuseTypography = Typography(
         lineHeight = 24.sp,
         letterSpacing = 0.sp
     ),
+    titleLarge = TextStyle(fontFamily = MuseFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 27.sp),
     titleMedium = TextStyle(
         fontFamily = MuseFont,
         fontWeight = FontWeight.SemiBold,

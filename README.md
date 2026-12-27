@@ -32,6 +32,7 @@ Gambar dirender oleh tes dengan data contoh.
 | Terima undangan Muse Network | Salin tautannya, lalu tab **Network**, **Tempel undangan**. Bisa juga bagikan tautannya ke Sekawan |
 | Lihat akun bekerja di mejanya | Tab **Sesi**, **Kantor**. Bisa dimatikan di **Setelan** |
 | Balas, salin, atau hapus pesan grup | Ketuk pesannya |
+| Belajar memakai Network, SPV, atau Grup | Tab **Setelan**, **Panduan** |
 | Ganti bahasa, tema, atau notifikasi | Tab **Setelan** |
 | Kunci dengan sidik jari atau PIN HP | Tab **Setelan**, **Kunci sidik jari** |
 

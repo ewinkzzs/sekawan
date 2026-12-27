@@ -107,6 +107,23 @@ fun HomeScreen(
     var dialog by rememberSaveable { mutableStateOf<AccountDialog?>(null) }
     var targetId by rememberSaveable { mutableStateOf<String?>(null) }
     val close = { dialog = null }
+    var guideOpen by rememberSaveable { mutableStateOf(false) }
+    var guideTopic by rememberSaveable { mutableStateOf<GuideTopic?>(null) }
+    // Opened from a page's own help button: going back returns to that page, not to the list.
+    var guideDirect by rememberSaveable { mutableStateOf(false) }
+
+    if (guideOpen) {
+        GuideScreen(
+            topic = guideTopic,
+            onTopic = { guideTopic = it },
+            onBack = { if (guideTopic == null || guideDirect) guideOpen = false else guideTopic = null },
+            onOpenTab = {
+                guideOpen = false
+                actions.selectTab(it)
+            }
+        )
+        return
+    }
 
     Column(
         modifier = modifier
@@ -151,7 +168,12 @@ fun HomeScreen(
                         accounts = state.accounts,
                         onOpenNetwork = actions.openNetwork,
                         onPasteInvite = actions.pasteInvite,
-                        onAddAccount = actions.addAccount
+                        onAddAccount = actions.addAccount,
+                        onOpenGuide = {
+                            guideTopic = GuideTopic.NETWORK
+                            guideDirect = true
+                            guideOpen = true
+                        }
                     )
                     HomeTab.MONITOR -> SessionsPage(
                         officeEnabled = state.officeEnabled,
@@ -169,7 +191,15 @@ fun HomeScreen(
                         onCloseWarmTab = actions.closeTab,
                         onCloseAllWarmTabs = actions.closeAllTabs
                     )
-                    HomeTab.SETTINGS -> SettingsPage(state, actions)
+                    HomeTab.SETTINGS -> SettingsPage(
+                        state,
+                        actions,
+                        onOpenGuide = {
+                            guideTopic = null
+                            guideDirect = false
+                            guideOpen = true
+                        }
+                    )
                 }
             }
         }

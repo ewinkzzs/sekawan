@@ -199,6 +199,7 @@ fun AccountsPage(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(16.dp)
+                    .guideMark("add")
             ) {
                 Box(modifier = Modifier.size(60.dp), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Add, tr("Tambah akun", "Add account"), modifier = Modifier.size(28.dp))
@@ -276,7 +277,7 @@ private fun AccountRow(
     Surface(
         shape = RoundedCornerShape(24.dp),
         color = MuseColors.SurfaceWhite,
-        modifier = modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth().guideMark("open:${account.id}")
     ) {
         Row(
             modifier = Modifier
@@ -335,12 +336,14 @@ private fun AccountRow(
                     modifier = Modifier.padding(start = 12.dp).widthIn(min = with(LocalDensity.current) { 52.sp.toDp() })
                 )
             }
-            HeaderIconButton(
-                Icons.Rounded.MoreVert,
-                tr("Kelola ${account.label}", "Manage ${account.label}"),
-                onMore,
-                MuseColors.TextMuted
-            )
+            Box(Modifier.guideMark("manage:${account.id}")) {
+                HeaderIconButton(
+                    Icons.Rounded.MoreVert,
+                    tr("Kelola ${account.label}", "Manage ${account.label}"),
+                    onMore,
+                    MuseColors.TextMuted
+                )
+            }
         }
     }
 }

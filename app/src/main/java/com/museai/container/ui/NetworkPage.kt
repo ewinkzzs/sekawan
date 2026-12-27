@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,6 +35,7 @@ fun NetworkPage(
     onOpenNetwork: (MuseAccount) -> Unit,
     onPasteInvite: () -> Unit,
     onAddAccount: () -> Unit,
+    onOpenGuide: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -41,7 +43,14 @@ fun NetworkPage(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "title") { PageTitle("Network") }
+        item(key = "title") { PageTitle("Network") {
+                HeaderIconButton(
+                    Icons.AutoMirrored.Rounded.HelpOutline,
+                    tr("Cara memakai Network", "How to use Network"),
+                    onOpenGuide,
+                    container = MuseColors.SurfaceWhite
+                )
+            } }
         item(key = "invite") {
             SectionCard {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -89,7 +98,11 @@ fun NetworkPage(
 
 @Composable
 private fun AccountChoiceRow(account: MuseAccount, onSelect: (MuseAccount) -> Unit) {
-    Surface(onClick = { onSelect(account) }, color = Color.Transparent) {
+    Surface(
+        onClick = { onSelect(account) },
+        color = Color.Transparent,
+        modifier = Modifier.guideMark("network:${account.id}")
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

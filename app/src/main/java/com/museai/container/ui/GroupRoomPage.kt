@@ -1295,3 +1295,18 @@ private fun SpaceMessageBubble(
         if (!isUser) Spacer(Modifier.width(24.dp))
     }
 }
+
+/** The group as it looks with these messages, for the guide. */
+@Composable
+internal fun GroupSample(accounts: List<MuseAccount>, messages: List<SpaceMessage>) {
+    val members = remember(accounts) { accounts.map { RoomMember(it, GuideSamples.handle(it), hasSavedCookie = true) } }
+    Column(
+        modifier = Modifier.padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        GroupHeader(members.size, onRefresh = {}, onClear = {})
+        messages.forEach { message ->
+            SwipeableReplyMessageItem(message, members, {}, {}, {}, {})
+        }
+    }
+}

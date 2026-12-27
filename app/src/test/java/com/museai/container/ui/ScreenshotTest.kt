@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -29,6 +30,7 @@ import com.museai.container.GroupRoom
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,7 +50,7 @@ class ScreenshotTest {
         warmAccountIds = setOf("1", "3"),
         telemetry = SampleData.telemetry,
         activity = listOf("Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min").zip(listOf(4, 7, 3, 9, 6, 0, 5)) { d, n -> DailyActivityPoint(d, n) },
-        installedVersion = "2.3.1"
+        installedVersion = "2.4.0"
     )
 
     private fun shot(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
@@ -85,12 +87,12 @@ class ScreenshotTest {
     }
 
     @Test fun updateAvailable() = shot("update_available") {
-        val update = UpdateUiState(enabled = true, latestVersion = "2.4.0", notes = "Perbaikan notifikasi", message = "Update v2.4.0 tersedia")
+        val update = UpdateUiState(enabled = true, latestVersion = "2.5.0", notes = "Perbaikan notifikasi", message = "Update v2.5.0 tersedia")
         HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = update), HomeActions(), {})
     }
 
     @Test fun updateIdle() = shot("update_idle") {
-        HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = UpdateUiState(enabled = true, message = "Sudah versi terbaru (v2.3.1)")), HomeActions(), {})
+        HomeScreen(state.copy(tab = HomeTab.SETTINGS, update = UpdateUiState(enabled = true, message = "Sudah versi terbaru (v2.4.0)")), HomeActions(), {})
     }
 
     @Test fun network() = shot("network") {
@@ -140,6 +142,72 @@ class ScreenshotTest {
         rule.onNodeWithText("Kantor").assertDoesNotExist()
         rule.onNodeWithText("Meja kosong").assertDoesNotExist()
         rule.onNodeWithText("Terbuka di memori").assertExists()
+    }
+
+    private fun openGuide(topic: String? = null, tab: HomeTab = HomeTab.SETTINGS, actions: HomeActions = HomeActions(), dark: Boolean = false) {
+        rule.setContent { MuseVaultTheme(dark = dark) { HomeScreen(state.copy(tab = tab), actions, {}) } }
+        if (tab == HomeTab.SETTINGS) rule.onNodeWithText("Panduan").performClick()
+        else rule.onNodeWithContentDescription("Cara memakai Network").performClick()
+        if (topic != null) rule.onNodeWithText(topic).performClick()
+        rule.waitForIdle()
+    }
+
+    private fun guideShots(topic: GuideTopic, dark: Boolean = false) {
+        openGuide(topic.title, dark = dark)
+        topic.steps.forEachIndexed { index, step ->
+            rule.onNodeWithText("${index + 1}. ${step.title}").assertExists()
+            val name = "guide_${topic.name.lowercase()}_${index + 1}"
+            rule.onRoot().captureRoboImage("build/shots/$name.png")
+            assertTouchTargets(name)
+            if (index < topic.steps.lastIndex) rule.onNodeWithText("Lanjut").performClick()
+            rule.waitForIdle()
+        }
+        rule.onNodeWithText(topic.actionLabel).assertExists()
+    }
+
+    @Test fun guideList() { openGuide(); rule.onRoot().captureRoboImage("build/shots/guide_list.png"); assertTouchTargets("guide_list") }
+    @Test fun guideStart() = guideShots(GuideTopic.START)
+    @Test fun guideNetwork() = guideShots(GuideTopic.NETWORK)
+    @Test fun guideSpv() = guideShots(GuideTopic.SPV, dark = true)
+    @Test fun guideGroup() = guideShots(GuideTopic.GROUP)
+
+    @Test fun guideEndsOnTheRealPageAndSamplesCannotBeTapped() {
+        var tab: HomeTab? = null
+        var touched = false
+        openGuide(GuideTopic.GROUP.title, actions = HomeActions(selectTab = { tab = it }, openAccount = { touched = true }))
+        rule.onNodeWithContentDescription("Contoh layar").performClick()
+        assertFalse(touched)
+        rule.onNodeWithText("Lanjut").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Buka tab Grup").performClick()
+        assertEquals(HomeTab.GROUP_ROOM, tab)
+        rule.onNodeWithText("Buka tab Grup").assertDoesNotExist()
+    }
+
+    @Test fun networkHelpGoesBackToNetwork() {
+        openGuide(tab = HomeTab.NETWORK)
+        rule.onNodeWithText("Hubungkan Muse lewat Network").assertExists()
+        rule.onNodeWithContentDescription("Kembali").performClick()
+        rule.onNodeWithText("Dapat undangan?").assertExists()
+    }
+
+    @Test fun guideLargeFont() {
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(rule.activity.resources.displayMetrics.density, 1.6f)
+            ) { MuseVaultTheme { HomeScreen(state.copy(tab = HomeTab.NETWORK), HomeActions(), {}) } }
+        }
+        rule.onNodeWithContentDescription("Cara memakai Network").performClick()
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/shots/guide_large_font.png")
+    }
+
+    @Test fun settingsBottom() {
+        rule.setContent { MuseVaultTheme { HomeScreen(state.copy(tab = HomeTab.SETTINGS), HomeActions(), {}) } }
+        rule.onNode(androidx.compose.ui.test.hasScrollToIndexAction()).performScrollToNode(androidx.compose.ui.test.hasText("Bukan aplikasi resmi Meta."))
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("build/shots/settings_bottom.png")
+        assertTouchTargets("settings_bottom")
     }
 
     @Test fun lock() = shot("lock") { LockScreen {} }

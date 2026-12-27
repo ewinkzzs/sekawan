@@ -45,7 +45,7 @@ data class NotificationState(
 )
 
 @Composable
-fun SettingsPage(state: HomeState, actions: HomeActions, modifier: Modifier = Modifier) {
+fun SettingsPage(state: HomeState, actions: HomeActions, onOpenGuide: () -> Unit, modifier: Modifier = Modifier) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -55,9 +55,26 @@ fun SettingsPage(state: HomeState, actions: HomeActions, modifier: Modifier = Mo
         if (state.update.latestVersion != null) {
             item(key = "version") { VersionCard(state, actions) }
         }
-        item(key = "language") {
-            PickerCard(tr("Bahasa", "Language")) {
-                SegmentedPicker(Language.entries, state.language, { it.label }, actions.changeLanguage)
+        item(key = "guide") {
+            SectionCard {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onOpenGuide)
+                        .heightIn(min = 64.dp)
+                        .padding(start = 18.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(tr("Panduan", "Guide"), style = MaterialTheme.typography.titleMedium, color = MuseColors.TextPrimary)
+                        Text(
+                            tr("Akun, Network, SPV, dan Grup", "Accounts, Network, supervisor, and Group"),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MuseColors.TextSecondary
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MuseColors.TextMuted)
+                }
             }
         }
         item(key = "theme") {
@@ -152,6 +169,26 @@ fun SettingsPage(state: HomeState, actions: HomeActions, modifier: Modifier = Mo
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MuseColors.TextSecondary
+                    )
+                }
+            }
+        }
+        item(key = "language") {
+            SectionCard {
+                Row(
+                    modifier = Modifier.padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        tr("Bahasa", "Language"),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MuseColors.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SegmentedPicker(
+                        Language.entries, state.language, { it.label }, actions.changeLanguage,
+                        modifier = Modifier.weight(2f)
                     )
                 }
             }
